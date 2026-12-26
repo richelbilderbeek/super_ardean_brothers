@@ -90,12 +90,11 @@ pub fn is_on_the_side_away_from_the_sun(
 /// given as where it is from the center of the sprite
 fn through_sprite(offset: Vec2, half_size: Vec2, sun: Vec2) -> f32 {
     let through = |position: f32, half: f32, speed: f32| {
-        if speed > 0.0 {
+        // Without speed, the sunlight never leaves through that side: infinitely far
+        if speed >= 0.0 {
             (half - position) / speed
-        } else if speed < 0.0 {
-            (-half - position) / speed
         } else {
-            f32::INFINITY
+            (-half - position) / speed
         }
     };
     through(offset.x, half_size.x, sun.x).min(through(offset.y, half_size.y, sun.y))
@@ -168,21 +167,16 @@ fn cut(parts: Vec<(f32, f32)>, from: f32, to: f32) -> Vec<(f32, f32)> {
 }
 
 /// Where, at a height, the shadow that a box casts away from the sun is:
-/// the box moved away from the sun, at most `SHADOW_DISTANCE` far
+/// the box moved away from the sun, at most `SHADOW_DISTANCE` far.
+/// Only for a caster above the row, and not too far above it
 fn swept_shadow(caster: &ShadowCaster, direction: Vec2, y: f32) -> Vec<(f32, f32)> {
     let low = caster.center - caster.half_size;
     let high = caster.center + caster.half_size;
-    // Most casters are far above or below a row: these cast nothing on it
-    if y >= high.y || y <= low.y - SHADOW_DISTANCE * direction.y {
-        return vec![];
-    }
     // A point of the box moved a distance away from the sun is at this height,
     // so the distance is between these
+    // The caster is above the row, and not too far above it, see `shadow_rows`
     let nearest = ((low.y - y) / direction.y).max(0.0);
     let furthest = ((high.y - y) / direction.y).min(SHADOW_DISTANCE);
-    if nearest > furthest {
-        return vec![];
-    }
     let shifts = [direction.x * nearest, direction.x * furthest];
     let mut parts = vec![(
         low.x - shifts[0].max(shifts[1]),
@@ -210,12 +204,10 @@ fn own_shadow(caster: &ShadowCaster, direction: Vec2, y: f32) -> Option<(f32, f3
     if (high.y - y) / direction.y <= depth {
         return None;
     }
-    let (from, to) = if direction.x > 0.0 {
+    let (from, to) = if direction.x >= 0.0 {
         (low.x, high.x - depth * direction.x)
-    } else if direction.x < 0.0 {
-        (low.x - depth * direction.x, high.x)
     } else {
-        (low.x, high.x)
+        (low.x - depth * direction.x, high.x)
     };
     (to > from).then_some((from, to))
 }
