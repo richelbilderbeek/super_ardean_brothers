@@ -1,6 +1,6 @@
 [package]
 name = "punl"
-version = "0.33.0"
+version = "0.34.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "A platformer like a famous platform game, made with Bevy"

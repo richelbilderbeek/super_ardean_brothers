@@ -5,6 +5,23 @@ Each section describes the changes that caused the new screenshots.
 
 The screenshots are taken with [`scripts/take_screenshots.sh`](https://github.com/richelbilderbeek/punl/blob/main/scripts/take_screenshots.sh).
 
+## 2026-12-26: version 0.34: colour-blind support, better lighting, and straight stairs into the houses
+
+Changes:
+
+- Colour-blind support: an option for colour-blind colours, with colour-blind versions of all sprites
+- The lighting is better: shadows have straight edges, the ground is lit as a whole, sprites in shadow are darker, and a sprite is in its own shadow deeper inside, away from the sun
+- The requirements have a 'Lighting' section, with pictures that show how it works
+- Wind streaks slant as the raindrops do, also in the opening sequence
+- A stab takes 0.2 seconds
+- Players can walk into the houses, down one straight flight of stairs, thanks to [`JohannaSoderstrom`](https://github.com/JohannaSoderstrom)
+- Gentler sounds and music, thanks to [`JohannaSoderstrom`](https://github.com/JohannaSoderstrom)
+
+[![Straight shadows in level 1](screenshots/2026-12-26_release_0_34/shadows.png)](screenshots/2026-12-26_release_0_34/shadows.png)
+[![The colour-blind colours in level 6](screenshots/2026-12-26_release_0_34/colour_blind.png)](screenshots/2026-12-26_release_0_34/colour_blind.png)
+[![Straight stairs into the houses](screenshots/2026-12-26_release_0_34/houses.png)](screenshots/2026-12-26_release_0_34/houses.png)
+[![Slanting wind streaks in the opening](screenshots/2026-12-26_release_0_34/opening_wind.png)](screenshots/2026-12-26_release_0_34/opening_wind.png)
+
 ## 2026-12-26: version 0.33: light and shadows, new colors, and a Graphics page
 
 Changes:
