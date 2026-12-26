@@ -1,5 +1,5 @@
 //! The spikes of enemies: whenever a compartment with a spike is touched by the player,
-//! for 500 ms, a spike is drawn that extrudes from that compartment.
+//! for 200 ms, a spike is drawn that extrudes from that compartment.
 //! It unfolds as in issue #1: the red shell of the compartment opens,
 //! purple muscles push out the folded, zigzag spike until it is straight, then it folds back.
 //! This is one of the few exceptions where sprites may overlap:
@@ -12,7 +12,7 @@ use crate::physics::Body;
 use bevy::prelude::*;
 
 /// How long a spike is drawn, in seconds
-pub const SPIKE_SECONDS: f32 = 0.5;
+pub const SPIKE_SECONDS: f32 = 0.2;
 
 /// Where a spike points to
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,7 +231,7 @@ impl Plugin for SpikesPlugin {
 }
 
 /// Draw a spike that extrudes from an enemy, at the side that the player touches.
-/// A spike that is already drawn there is drawn for another 500 ms
+/// A spike that is already drawn there is drawn for another 200 ms
 pub fn spawn_spike(
     commands: &mut Commands,
     spikes: &mut Query<&mut Spike>,
@@ -262,7 +262,7 @@ pub fn spawn_spike(
     ));
 }
 
-/// After 500 ms, a spike is gone
+/// After 200 ms, a spike is gone
 fn retract_spikes(
     mut commands: Commands,
     time: Res<Time>,
@@ -293,12 +293,12 @@ mod tests {
             .collect()
     }
 
-    /// Tests R12.5.4: whenever a compartment with a spike is touched by the player, for 500 ms, a
+    /// Tests R12.5.4: whenever a compartment with a spike is touched by the player, for 200 ms, a
     /// spike is drawn that extrudes from that compartment
     /// Tests R12.5.4.1: This is one of the few exceptions where sprites may overlap: when the
     /// player and a spike overlap, it is clear that the player is hurt
     #[test]
-    fn touching_a_spike_draws_it_for_500_ms() {
+    fn touching_a_spike_draws_it_for_200_ms() {
         // A forward walker, walking to the left, at the left of which is the player
         let mut level = flat_level();
         level.set_tile(6, 12, Tile::ForwardWalker);
@@ -329,7 +329,7 @@ mod tests {
         // It extrudes from the front of the walker, towards the player
         assert_eq!(shown[0].0, SpikeDirection::Left);
         assert!(shown[0].1.position.x < walker.position.x - walker.size.x / 2.0);
-        // After 500 ms, it is gone
+        // After 200 ms, it is gone
         for _ in 0..30 {
             app.update();
         }
