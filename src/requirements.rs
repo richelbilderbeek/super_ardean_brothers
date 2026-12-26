@@ -461,6 +461,35 @@ mod tests {
         }
     }
 
+    /// Tests R22.28.6: The 'Animations' section of the 'Graphics' page shows the stabbing of every
+    /// kind of walker enemy with a spike, in every direction it stabs in: forwards, backwards and
+    /// upwards
+    #[test]
+    fn every_walker_stabs_in_every_direction_on_the_graphics_page() {
+        let rows = animation_rows();
+        let stabbings = [
+            "forward_walker_stabbing",
+            "horizontal_walker_stabbing_forwards",
+            "horizontal_walker_stabbing_backwards",
+            "upwards_walker_stabbing_upwards",
+            "aggressive_walker_stabbing_forwards",
+            "aggressive_walker_stabbing_backwards",
+            "aggressive_walker_stabbing_upwards",
+        ];
+        for stabbing in stabbings {
+            for suffix in ["", "_2d"] {
+                let name = format!("{stabbing}{suffix}");
+                assert!(
+                    rows.iter()
+                        .any(|row| row.contains(&format!("](animations/{name}.svg)"))),
+                    "{name}"
+                );
+                let svg = read(&format!("assets/animations/{name}.svg"));
+                assert!(svg.contains(r#"<g class="spike""#), "{name}");
+            }
+        }
+    }
+
     /// Tests R22.29: The 'Contributing' page asks for playtesters: new players, of whom we watch
     /// where they get stuck or die, to tune the difficulty
     #[test]
