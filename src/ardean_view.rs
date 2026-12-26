@@ -55,6 +55,8 @@ pub enum Thing {
     Enemy(crate::enemies::EnemyKind),
     /// An nsana: a neutral mob, that looks like the player
     Nsana,
+    /// A Tba Kryd: a flying snake
+    TbaKryd,
     /// A stationary neutral mob: a Bar Prala or a Jirri Basla
     Mob(crate::mobs::MobKind),
 }
@@ -135,6 +137,7 @@ fn thing_svg(thing: Thing) -> &'static str {
         Thing::Enemy(crate::enemies::EnemyKind::MilDwili) => MIL_DWILI_SVG,
         Thing::Enemy(crate::enemies::EnemyKind::TahtiNeml) => TAHTI_NEML_SVG,
         Thing::Nsana => NSANA_SVG,
+        Thing::TbaKryd => crate::tba_kryd::TBA_KRYD_SVG,
         Thing::Mob(kind) => kind.svg(),
     }
 }
@@ -618,7 +621,13 @@ fn update_ardean_view(
     extra_lives: Query<&Body, (With<ExtraLife>, Without<Player>)>,
     plants: Query<(&Body, &crate::plant_enemy::PlantEnemy), Without<Player>>,
     enemies: Query<(&Body, &crate::enemies::Enemy), Without<Player>>,
-    nsana: Query<&Body, (With<crate::nsana::Nsana>, Without<Player>)>,
+    nsana: Query<
+        (&Body, Has<crate::tba_kryd::TbaKryd>),
+        (
+            Or<(With<crate::nsana::Nsana>, With<crate::tba_kryd::TbaKryd>)>,
+            Without<Player>,
+        ),
+    >,
     mobs: Query<(&Body, &crate::mobs::Mob), Without<Player>>,
     bodies: Query<&Body>,
     colour_blind: Option<Res<crate::colour_blind::ColourBlind>>,
@@ -660,7 +669,15 @@ fn update_ardean_view(
                         .map(|part| (part.position, Thing::Enemy(enemy.kind)))
                         .collect::<Vec<_>>()
                 }))
-                .chain(nsana.iter().map(|body| (body.position, Thing::Nsana)))
+                // An nsana, or a Tba Kryd
+                .chain(nsana.iter().map(|(body, tba_kryd)| {
+                    let thing = if tba_kryd {
+                        Thing::TbaKryd
+                    } else {
+                        Thing::Nsana
+                    };
+                    (body.position, thing)
+                }))
                 // A mob is seen as the blocks it covers
                 .chain(mobs.iter().flat_map(|(body, mob)| {
                     let blocks = (body.size.x / crate::level::TILE_SIZE).round() as i32;

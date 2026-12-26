@@ -93,7 +93,7 @@ Like Earth's insects, most animals have their skeleton on the outside,
 and there are no veins or arteries.
 
 Some of the plants and animals of Arde, as drawn in the game.
-The Jirri Basla, the Balat Srar, the Bes Sallur, the Bar Prala, the Mil Dwili, the Tahti Neml and the Zar Hyet are in the game,
+The Jirri Basla, the Balat Srar, the Bes Sallur, the Bar Prala, the Mil Dwili, the Tahti Neml and the Zar Hyet are in the game, and the Tba Kryd is in the main menu,
 and the animals and plants of the sea are in the opening sequence.
 
 | Sprite | Description |
@@ -105,6 +105,7 @@ and the animals and plants of the sea are in the opening sequence.
 | [![kobor_hoot](sprites/kobor_hoot.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/kobor_hoot.svg) | The Kobor Hoot is an animal that is most similar to the cod on Earth. It is a fish of Fiddib Har |
 | [![ara_hoot](sprites/ara_hoot.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/ara_hoot.svg) | The Ara Hoot is an animal that is most similar to the sardine on Earth. It is another, smaller fish of Fiddib Har |
 | [![tahti_neml](sprites/tahti_neml.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/tahti_neml.svg) | The Tahti Neml is an animal that is most similar to the short-tailed shrew on Earth. It is a small burrowing creature, which helps to dry the soil by moving through it |
+| [![tba_kryd](sprites/tba_kryd.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/tba_kryd.svg) | The Tba Kryd is an animal that is most similar to a snake on Earth. It is a flying creature, with air trapped in its body, that is around 1 meter long. Its head is its widest part, 10 cm, and its body gets thinner towards its tail |
 | [![ra_nifid](sprites/ra_nifid.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/ra_nifid.svg) | The Ra Nifid is an animal that is most similar to the chimpanzee on Earth. It is an intelligent animal that walks on three limbs and may be related to the Ardeans |
 | [![bes_sallur](sprites/bes_sallur.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/bes_sallur.svg) | The Bes Sallur is an animal that is most similar to the sand boa on Earth. It is a dangerous predator that waits in pits on Dahl Radam. In the game, it hides under the ground in levels 4 to 6, and bursts up to trap the player between its head and its tail |
 | [![zar_hyet](sprites/zar_hyet.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/zar_hyet.svg) | The Zar Hyet is an animal that is most similar to the roundworm on Earth. It is a tiny, thread-like creature |

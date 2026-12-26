@@ -837,6 +837,11 @@ fn setup_menu_level(mut commands: Commands, assets: Res<GameAssets>, state: Res<
         if menu == *state.get() {
             let level =
                 Level::load(menu_level_path(name)).expect("The menu levels are part of the game");
+            if menu == AppState::Menu {
+                // A Tba Kryd floats in the air of the main menu, for now only to see what it looks like
+                let position = tile_center(&level, 14, 12);
+                crate::tba_kryd::spawn_tba_kryd(&mut commands, &assets, position);
+            }
             spawn_level(&mut commands, &assets, level, menu, true, false);
         }
     }

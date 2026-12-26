@@ -47,6 +47,7 @@ pub mod run_time;
 pub mod spikes;
 pub mod svg;
 pub mod tahti_neml;
+pub mod tba_kryd;
 #[cfg(test)]
 pub mod test_utils;
 pub mod tutorial;
@@ -82,6 +83,7 @@ impl Plugin for GamePlugin {
             .add_plugins(run_time::RunTimePlugin)
             .add_plugins(locale::LocalePlugin)
             .add_plugins(tahti_neml::TahtiNemlPlugin)
+            .add_plugins(tba_kryd::TbaKrydPlugin)
             .add_plugins(balat_srar::BalatSrarPlugin)
             .add_plugins(light::LightPlugin)
             .add_plugins(colour_blind::ColourBlindPlugin)
