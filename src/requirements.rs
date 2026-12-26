@@ -1264,6 +1264,27 @@ mod tests {
         assert!(output.status.success(), "{output:?}");
     }
 
+    /// Tests R18.7: The sounds of the enemies and neutral mobs are musical notes of one scale,
+    /// C major pentatonic, so that they sound well together
+    #[test]
+    fn the_creatures_sound_in_one_scale() {
+        let output = std::process::Command::new("python3")
+            .args(["scripts/creature_notes.py", "--self-test"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    /// Tests R18.9: No song has a diminished chord, which sounds tense
+    #[test]
+    fn no_song_has_a_diminished_chord() {
+        let output = std::process::Command::new("python3")
+            .args(["scripts/compose.py", "--self-test-chords"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+
     /// Tests R22.13: Every sprite is used in the game, and is in the table of the 'Sprites' section of the 'Graphics'
     /// page
     #[test]
