@@ -3,11 +3,12 @@
 //! A player finds keys in crates in the ground. With one key, the 2D view shows the houses
 //! below the closed doors. With three keys, the player can enter a house,
 //! by standing on its door and pressing Down. The door opens, and a straight flight of stairs,
-//! with headroom, goes down to the left, into the house.
+//! with headroom, goes down to the left, into the house. A house has floors, joined by swing
+//! stairs, that are swung up against the ceiling when not in use.
 //!
-//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_small.svg" alt="house_small" height="64">
-//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_family.svg" alt="house_family" height="64">
-//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_city.svg" alt="house_city" height="64">
+//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_small.svg" alt="house_small" height="112">
+//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_family.svg" alt="house_family" height="112">
+//! <img src="https://richelbilderbeek.github.io/punl/sprites/house_city.svg" alt="house_city" height="160">
 
 use crate::app_state::AppState;
 use crate::assets::GameAssets;
@@ -39,7 +40,7 @@ pub const STORIES: [&str; 8] = [
     "house-story-8",
 ];
 
-/// The sizes of the houses: all are 4 blocks high, a staircase above a room of 3 blocks
+/// The sizes of the houses
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HouseKind {
     Small,
@@ -61,6 +62,21 @@ impl HouseKind {
         }
     }
 
+    /// The number of floors
+    #[must_use]
+    pub fn floors(self) -> usize {
+        match self {
+            HouseKind::Small | HouseKind::Family => 2,
+            HouseKind::City => 3,
+        }
+    }
+
+    /// The height in blocks: headroom above the top floor, and 3 blocks per floor
+    #[must_use]
+    pub fn height(self) -> usize {
+        1 + FLOOR_HEIGHT * self.floors()
+    }
+
     /// The width in blocks
     #[must_use]
     pub fn width(self) -> usize {
@@ -71,6 +87,11 @@ impl HouseKind {
         }
     }
 }
+
+/// The height of a floor of a house, in blocks
+const FLOOR_HEIGHT: usize = 3;
+/// Where the swing stairs between floors start and end, in pixels from the left wall
+const STAIR_ENDS: [f32; 2] = [8.0, 8.0 + FLOOR_HEIGHT as f32 * TILE_SIZE];
 
 /// The levels in which there is a city
 const CITY_LEVELS: [usize; 4] = [1, 4, 8, 9];
@@ -96,7 +117,7 @@ pub struct House {
 }
 
 impl House {
-    /// The number of flights of its stairs: one per block, from the surface to its floor
+    /// The number of flights of its stairs: one per block, from the surface to its top floor
     fn flights(self) -> usize {
         self.depth + 5
     }
@@ -107,8 +128,22 @@ impl House {
         self.column.checked_sub(self.depth + self.kind.width())
     }
 
+    /// The swing stairs down from a floor, counted from 0 at the top: where they start
+    /// and end, from the left wall and the top floor. They go down to the right and left in turn
+    fn floor_stair(floor: usize) -> (Vec2, Vec2) {
+        let [a, b] = STAIR_ENDS;
+        let (from, to) = if floor.is_multiple_of(2) {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let drop = |floors: usize| -((floors * FLOOR_HEIGHT) as f32 * TILE_SIZE);
+        (Vec2::new(from, drop(floor)), Vec2::new(to, drop(floor + 1)))
+    }
+
     /// Where a player walks into the house: the places of the center of its body.
-    /// From the door, straight down the stairs, to the floor left of the foot of the stairs
+    /// From the door, straight down the stairs, then down the swing stairs,
+    /// to the middle of the lowest floor
     fn way_in(self, level: &Level, start: Vec2) -> Vec<Vec2> {
         let door = tile_center(level, self.column, self.row);
         let surface = door.y + TILE_SIZE / 2.0;
@@ -118,17 +153,27 @@ impl House {
         let drop = self.flights() as f32 * TILE_SIZE;
         let foot = top - Vec2::splat(drop);
         let left = door.x - TILE_SIZE / 2.0 - (self.depth + self.kind.width()) as f32 * TILE_SIZE;
-        let middle = Vec2::new(f32::midpoint(left, foot.x), foot.y);
-        vec![start, top + feet, foot + feet, middle + feet]
+        let top_floor = Vec2::new(left, foot.y);
+        let mut path = vec![start, top + feet, foot + feet];
+        for floor in 0..self.kind.floors() - 1 {
+            let (from, to) = Self::floor_stair(floor);
+            path.extend([top_floor + from + feet, top_floor + to + feet]);
+        }
+        let width = self.kind.width() as f32 * TILE_SIZE;
+        let below = ((self.kind.floors() - 1) * FLOOR_HEIGHT) as f32 * TILE_SIZE;
+        path.push(top_floor + Vec2::new(width / 2.0, -below) + feet);
+        path
     }
 
-    /// The blocks that the house takes up: its room of 4 rows, and the way down to it,
+    /// The blocks that the house takes up: its rooms, and the way down to it,
     /// with the stairs and the headroom above them. None at the left edge of the level
     fn blocks(self) -> Option<HashSet<(usize, usize)>> {
         let left = self.left()?;
         let ceiling = self.row + self.depth + 1;
         let mut blocks: HashSet<(usize, usize)> = (left..left + self.kind.width())
-            .flat_map(|column| (ceiling..ceiling + 4).map(move |row| (column, row)))
+            .flat_map(|column| {
+                (ceiling..ceiling + self.kind.height()).map(move |row| (column, row))
+            })
             .collect();
         for step in 0..self.depth + 2 {
             let column = self.column - step;
@@ -216,6 +261,19 @@ pub struct HouseOutline;
 #[derive(Component)]
 pub struct HouseStairs;
 
+/// A part of the swing stairs between two floors
+#[derive(Component)]
+pub struct FloorStair;
+
+/// A part of a stair inside a house, that swings: shown either down or swung up
+#[derive(Component)]
+pub struct SwingStair {
+    /// The column and row of the door of its house
+    door: (usize, usize),
+    /// Is this how it looks when swung up, against the ceiling?
+    up: bool,
+}
+
 /// The player is on its way into, in, or out of a house: the game waits
 #[derive(Resource, Debug)]
 pub struct InHouse {
@@ -247,7 +305,7 @@ pub fn spawn_houses(
     for house in houses_in(level, city) {
         let door = tile_center(level, house.column, house.row);
         let surface = door.y + TILE_SIZE / 2.0;
-        let size = Vec2::new(house.kind.width() as f32, 4.0) * TILE_SIZE;
+        let size = Vec2::new(house.kind.width() as f32, house.kind.height() as f32) * TILE_SIZE;
         let left = door.x - TILE_SIZE / 2.0 - (house.depth + house.kind.width()) as f32 * TILE_SIZE;
         let top = surface - (house.depth + 1) as f32 * TILE_SIZE;
         let room = Vec2::new(left + size.x / 2.0, top - size.y / 2.0);
@@ -266,20 +324,56 @@ pub fn spawn_houses(
         };
         let image = assets.houses[house.kind as usize].clone();
         commands.spawn((outline(image, room, size, false), house));
-        // A block of stairs going down to the left, that starts in the column `x`
-        let step = |x: f32, row: usize| {
-            let center = Vec2::new(x, surface - (row as f32 + 0.5) * TILE_SIZE);
+        // A block of stairs, that starts in the column `x` and ends one block down
+        let step = |x: f32, y: f32, leftward: bool| {
+            let center = Vec2::new(x, y - TILE_SIZE / 2.0);
             let size = Vec2::splat(TILE_SIZE);
-            outline(assets.house_stairs.clone(), center, size, true)
+            outline(assets.house_stairs.clone(), center, size, leftward)
         };
-        // One straight flight, from the door down to the floor
+        let of = |up| SwingStair {
+            door: (house.column, house.row),
+            up,
+        };
+        // How a block of swing stairs looks swung up: flat, under the ceiling
+        let swung_up = |x: f32, ceiling: f32| {
+            let size = Vec2::new(TILE_SIZE, TILE_SIZE / 4.0);
+            let center = Vec2::new(x, ceiling - size.y / 2.0);
+            (
+                outline(assets.house_stairs.clone(), center, size, true),
+                of(true),
+            )
+        };
+        let row_top = |row: usize| surface - row as f32 * TILE_SIZE;
+        // One straight flight, from the door down to the top floor.
+        // Its part inside the house swings
         for row in 0..house.flights() {
             let x = door.x + (1.0 - row as f32) * TILE_SIZE;
-            commands.spawn((step(x, row), HouseStairs));
+            let flight = (step(x, row_top(row), true), HouseStairs);
+            if row < house.depth + 2 {
+                commands.spawn(flight);
+            } else {
+                commands.spawn((flight, of(false)));
+                commands.spawn(swung_up(x, row_top(house.depth + 2)));
+            }
         }
         // The ceiling above the stairs: 2 blocks of headroom, down to the room
         for row in 0..house.depth + 2 {
-            commands.spawn(step(door.x - (1.0 + row as f32) * TILE_SIZE, row));
+            let x = door.x - (1.0 + row as f32) * TILE_SIZE;
+            commands.spawn(step(x, row_top(row), true));
+        }
+        // The swing stairs between the floors
+        let top_floor = Vec2::new(left, row_top(house.flights()));
+        for floor in 0..house.kind.floors() - 1 {
+            let (from, to) = House::floor_stair(floor);
+            let start = top_floor + from;
+            let direction = (to.x - from.x).signum();
+            for block in 0..FLOOR_HEIGHT {
+                let x = start.x + direction * (block as f32 + 0.5) * TILE_SIZE;
+                let y = start.y - block as f32 * TILE_SIZE;
+                let down = (step(x, y, direction < 0.0), HouseStairs, of(false));
+                commands.spawn((down, FloorStair));
+                commands.spawn((swung_up(x, start.y), FloorStair));
+            }
         }
     }
 }
@@ -304,15 +398,25 @@ impl Plugin for HousesPlugin {
     }
 }
 
-/// The houses are shown (in the 2D view) when the player has a key
-fn show_houses(players: Res<Players>, mut houses: Query<&mut Visibility, With<HouseOutline>>) {
-    let wanted = if players.keys[players.current].is_empty() {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
-    for mut visibility in &mut houses {
-        visibility.set_if_neq(wanted);
+/// The houses are shown (in the 2D view) when the player has a key.
+/// The swing stairs of a house are down while the player walks in or out of it,
+/// else they are swung up
+fn show_houses(
+    players: Res<Players>,
+    house: Option<Res<InHouse>>,
+    mut houses: Query<(&mut Visibility, Option<&SwingStair>), With<HouseOutline>>,
+) {
+    let found = !players.keys[players.current].is_empty();
+    let walking = house
+        .filter(|house| house.leaving || house.next < house.path.len())
+        .map(|house| (house.door, house.row));
+    for (mut visibility, stair) in &mut houses {
+        let shown = found && stair.is_none_or(|stair| stair.up != (walking == Some(stair.door)));
+        visibility.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -604,16 +708,19 @@ mod tests {
                 .iter(app.world())
                 .map(|(visibility, parent)| (*visibility, parent.parent()))
                 .collect();
-            // The room, 5 blocks of stairs and 2 of the ceiling above them
-            assert_eq!(houses.len(), 1 + 5 + 2);
-            assert!(houses.iter().all(|house| house.0 == wanted));
+            // The room, 5 blocks of stairs and 2 of the ceiling above them, 3 of them
+            // swung up, and the stairs between the 2 floors, both down and swung up
+            assert_eq!(houses.len(), 1 + 5 + 2 + 3 + 6);
+            // Of the swing stairs, only the swung up ones are shown
+            let shown = houses.iter().filter(|house| house.0 == wanted).count();
+            assert!(shown == houses.len() || wanted == Visibility::Inherited && shown == 11);
             // Part of the 2D view
             assert!(app.world().get::<RegularView>(houses[0].1).is_some());
         }
     }
 
-    /// Tests R10.13: A house is a staircase above a room of 3 blocks high.
-    /// Houses are 4, 7 or 11 blocks wide, and never overlap
+    /// Tests R10.13: A house has at least two floors, each 3 blocks high: small and family houses
+    /// have 2, city houses 3. Houses are 4, 7 or 11 blocks wide, and never overlap
     #[test]
     fn houses_come_in_three_sizes_that_do_not_overlap() {
         let mut sizes = std::collections::HashSet::new();
@@ -630,11 +737,13 @@ mod tests {
             }
         }
         assert_eq!(sizes, [4, 7, 11].into());
+        assert_eq!(HouseKind::ALL.map(HouseKind::floors), [2, 2, 3]);
         for kind in HouseKind::ALL {
+            let height = 16 * (1 + 3 * kind.floors());
             let path = format!("assets/sprites/{}.svg", kind.name());
             let svg = std::fs::read_to_string(path).unwrap();
             let width = kind.width() * 16;
-            assert!(svg.contains(&format!(r#"width="{width}" height="64""#)));
+            assert!(svg.contains(&format!(r#"width="{width}" height="{height}""#)));
         }
     }
 
@@ -709,7 +818,10 @@ mod tests {
                 let left = house.column - house.depth - house.kind.width();
                 let ceiling = house.row + house.depth + 1;
                 let mut blocks: HashSet<(usize, usize)> = (left..left + house.kind.width())
-                    .flat_map(|column| (ceiling..ceiling + 4).map(move |row| (column, row)))
+                    .flat_map(|column| {
+                        let rows = 1 + 3 * house.kind.floors();
+                        (ceiling..ceiling + rows).map(move |row| (column, row))
+                    })
                     .collect();
                 // The way down: the stairs and the headroom above them
                 for step in 0..house.depth + 2 {
@@ -803,8 +915,9 @@ mod tests {
         count::<crate::tutorial::TextBalloon>(app)
     }
 
-    /// Tests R10.19: A player that enters a house walks down its stairs and is inside the house,
-    /// which is big enough for it. The extra life or the story only appear once the player is inside
+    /// Tests R10.19: A player that enters a house walks down its stairs to its lowest floor,
+    /// and is inside the house, which is big enough for it. The extra life or the story only
+    /// appear once the player is inside
     #[test]
     fn the_reward_appears_once_the_player_is_inside_the_house() {
         let mut app = play(3);
@@ -819,12 +932,11 @@ mod tests {
         walk_in(&mut app);
         assert_eq!(players(&app).lives(), lives + 1);
         assert_eq!(balloons(&mut app), said + 1);
-        // The player is in the middle of the small house, on its floor, 5 blocks down
+        // The player is in the middle of the small house, on its lowest floor, 8 blocks down
         let level = app.world().resource::<CurrentLevel>().0.clone();
         let door = tile_center(&level, 10, 13);
-        let floor = door.y + TILE_SIZE / 2.0 - 5.0 * TILE_SIZE;
-        // Between the left wall of the house and the foot of the stairs
-        let middle = door.x - TILE_SIZE / 2.0 - 3.5 * TILE_SIZE;
+        let floor = door.y + TILE_SIZE / 2.0 - 8.0 * TILE_SIZE;
+        let middle = door.x - TILE_SIZE / 2.0 - 2.0 * TILE_SIZE;
         let inside_house = Vec2::new(middle, floor + PLAYER_SIZE.y / 2.0);
         let position = player_position(&mut app);
         assert!(
@@ -839,7 +951,8 @@ mod tests {
     }
 
     /// Tests R10.20: A house has one straight flight of stairs, from its door down to the left,
-    /// with 2 blocks of headroom, into the house, which lies to the left of its door
+    /// with 2 blocks of headroom, into the top floor of the house, which lies to the left of
+    /// its door
     #[test]
     fn a_house_has_one_straight_flight_of_stairs() {
         // A door at the left edge of a level has no room for the stairs
@@ -851,13 +964,13 @@ mod tests {
         let door = tile_center(&level, 10, 13);
         let mut query = app
             .world_mut()
-            .query_filtered::<(&Transform, &Sprite), With<HouseStairs>>();
+            .query_filtered::<(&Transform, &Sprite), (With<HouseStairs>, Without<FloorStair>)>();
         let mut stairs: Vec<(Vec2, bool)> = query
             .iter(app.world())
             .map(|(transform, sprite)| (transform.translation.truncate(), sprite.flip_x))
             .collect();
         stairs.sort_by(|a, b| b.0.y.total_cmp(&a.0.y));
-        // From the surface to the floor: the door, then the 4 rows of the house
+        // From the surface to the top floor: the door, then 4 rows of the house
         assert_eq!(stairs.len(), 5);
         for (step, (center, flip_x)) in stairs.into_iter().enumerate() {
             let step = step as f32 * TILE_SIZE;
@@ -894,5 +1007,85 @@ mod tests {
         leave(&mut app);
         app.update();
         assert!(!door(&mut app).contains(&Visibility::Hidden));
+    }
+
+    /// Tests R10.23: The floors of a house are joined by swing stairs, that a player walks down,
+    /// floor by floor
+    #[test]
+    fn a_player_walks_down_the_swing_stairs_floor_by_floor() {
+        let mut app = play(3);
+        let level = app.world().resource::<CurrentLevel>().0.clone();
+        let door = tile_center(&level, 10, 13);
+        let surface = door.y + TILE_SIZE / 2.0;
+        let left = door.x - 4.5 * TILE_SIZE;
+        let mut query = app
+            .world_mut()
+            .query_filtered::<&Transform, (With<FloorStair>, With<HouseStairs>)>();
+        let mut stairs: Vec<Vec2> = query
+            .iter(app.world())
+            .map(|transform| transform.translation.truncate())
+            .collect();
+        stairs.sort_by(|a, b| b.y.total_cmp(&a.y));
+        // From the top floor, 5 blocks down, to the lowest floor, down to the right
+        let top = Vec2::new(left + 8.0, surface - 5.0 * TILE_SIZE);
+        let wanted =
+            [1.0, 2.0, 3.0].map(|i| top + Vec2::new(i, -i) * TILE_SIZE - Vec2::new(8.0, -8.0));
+        assert_eq!(stairs, wanted);
+        // The player goes over these stairs
+        press_down_at(&mut app, 11);
+        let path = app.world().resource::<InHouse>().path.clone();
+        let feet = Vec2::new(0.0, PLAYER_SIZE.y / 2.0);
+        assert_eq!(path[3], top + feet);
+        assert_eq!(path[4], top + Vec2::new(48.0, -48.0) + feet);
+    }
+
+    /// Tests R10.24: The stairs inside a house swing: they are down while a player walks into
+    /// or out of the house, else they are swung up against the ceiling
+    #[test]
+    fn swing_stairs_are_only_down_while_in_use() {
+        let mut app = play(3);
+        // Are the swing stairs shown down, and are they shown swung up?
+        let shown = |app: &mut App| {
+            app.update();
+            let mut query = app.world_mut().query::<(&SwingStair, &Visibility)>();
+            [false, true].map(|up| {
+                query
+                    .iter(app.world())
+                    .any(|(stair, visibility)| stair.up == up && *visibility != Visibility::Hidden)
+            })
+        };
+        assert_eq!(shown(&mut app), [false, true]);
+        press_down_at(&mut app, 11);
+        assert_eq!(shown(&mut app), [true, false]);
+        walk_in(&mut app);
+        assert_eq!(shown(&mut app), [false, true]);
+        while !app.world().resource::<InHouse>().leaving {
+            app.update();
+        }
+        assert_eq!(shown(&mut app), [true, false]);
+        leave(&mut app);
+        assert_eq!(shown(&mut app), [false, true]);
+    }
+
+    /// Tests R10.25: In a house, furniture is folded into the floor and other things hang on
+    /// the side walls, so that nothing on a floor blocks the way
+    #[test]
+    fn nothing_on_a_floor_of_a_house_blocks_the_way() {
+        for kind in HouseKind::ALL {
+            let svg = std::fs::read(format!("assets/sprites/{}.svg", kind.name())).unwrap();
+            let image = crate::svg::svg_to_image(&svg, 1.0).unwrap();
+            let width = image.width() as usize;
+            let data = image.data.unwrap();
+            for floor in 1..=kind.floors() {
+                // Above the fold-away furniture, below what hangs on the walls
+                let y = 16 + 48 * floor;
+                for row in y - 30..y - 5 {
+                    for column in 2..width - 2 {
+                        let alpha = data[(row * width + column) * 4 + 3];
+                        assert_eq!(alpha, 0, "{} at {column}, {row}", kind.name());
+                    }
+                }
+            }
+        }
     }
 }
