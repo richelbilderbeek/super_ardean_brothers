@@ -2215,6 +2215,22 @@ mod tests {
     /// [`richelbilderbeek`](https://github.com/richelbilderbeek), the collaborators are
     /// [`JeanMarcBilderbeek`](https://github.com/JeanMarcBilderbeek) and
     /// [`JohannaSoderstrom`](https://github.com/JohannaSoderstrom)
+    /// Tests R25.15.2: The Acknowledgments page says what each collaborator added to the game,
+    /// such as that `JohannaSoderstrom` added the houses and keys
+    #[test]
+    fn the_acknowledgments_say_what_collaborators_added() {
+        let page = read("docs/acknowledgments.md");
+        let line = page
+            .lines()
+            .find(|line| line.starts_with("- [`JohannaSoderstrom`]"))
+            .unwrap();
+        assert!(line.contains("houses and keys"), "{line}");
+        for pull_request in [43, 48, 49, 51, 59] {
+            let address = format!("https://github.com/richelbilderbeek/punl/pull/{pull_request}");
+            assert!(line.contains(&address), "{line}");
+        }
+    }
+
     /// Tests R25.15.1: The collaborators are listed on the [Acknowledgments](acknowledgments.md)
     /// page
     #[test]
