@@ -751,13 +751,16 @@ mod tests {
             })
             .collect();
         let sun = sun_angle(9, false);
-        let start = std::time::Instant::now();
-        let runs = 5;
-        for _ in 0..runs {
-            let _ = view_colors_in_light(&level, &[], &casters, center, SIGHT_DISTANCE, sun);
-            let _ = shadow_rows(&level, &casters, center, sun);
-        }
-        let milliseconds = start.elapsed().as_secs_f32() * 1000.0 / runs as f32;
+        // The fastest of a few runs, so that other tests that run at the same time,
+        // on the same computer, do not make it seem slower
+        let milliseconds = (0..10)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let _ = view_colors_in_light(&level, &[], &casters, center, SIGHT_DISTANCE, sun);
+                let _ = shadow_rows(&level, &casters, center, sun);
+                start.elapsed().as_secs_f32() * 1000.0
+            })
+            .fold(f32::INFINITY, f32::min);
         // Measured without optimizations, the game itself is faster
         assert!(milliseconds < 16.7, "{milliseconds} ms");
     }

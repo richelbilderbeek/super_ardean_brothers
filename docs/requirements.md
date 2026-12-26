@@ -172,9 +172,9 @@ The 2D view shows the level as it is: the view of a regular 2D platform game.
 | R9.10 | When the player touches a cross, the player gets thick skin, with a 1 second sound effect: its sprite keeps the same size, but its outline is twice as thick. A player can only get thick skin once | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/game.rs#L2796) |
 | R9.11 | When a player with thick skin is hit, the player loses its thick skin and is invincible for 5 seconds, with a 1 second sound effect. The player sprite flickers while invincible | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/game.rs#L3740) |
 | R9.12 | When a player finishes a level with thick skin, the player starts the next level with thick skin too | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/game.rs#L3223) |
-| R9.13 | Like all nsana, the main character too ducks for other characters to pass: when the player walks west into an nsana, the player lies down, two blocks wide and one block high, and the nsana walks east over it | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L376) |
-| R9.13.1 | When the main character ducks, all it can do is wait or use a flashbang | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L379) |
-| R9.13.2 | When the nsana has passed, the main character stands up again | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L380) |
+| R9.13 | Like all nsana, the main character too ducks for other characters to pass: when the player walks west into an nsana, the player lies down, two blocks wide and one block high, and the nsana walks east over it | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L432) |
+| R9.13.1 | When the main character ducks, all it can do is wait or use a flashbang | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L435) |
+| R9.13.2 | When the nsana has passed, the main character stands up again | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L436) |
 | R9.14 | The player can hold a balloon with 1 arm, as in the 'Opening sequence' [![player_1_balloon](sprites/player_1_balloon.svg){ width="24" }](sprites/player_1_balloon.svg) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/opening.rs#L752) |
 
 ## 10. Blocks
@@ -270,7 +270,7 @@ A crate is left there by the inhabitants of Arde. What is inside is a surprise u
 | R10.19 | A player that enters a house walks down its stairs to its lowest floor, and is inside the house, which is big enough for it. The extra life or the story only appear once the player is inside | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L918) |
 | R10.20 | A house has one straight flight of stairs, from its door down to the left, with 2 blocks of headroom, into the top floor of the house, which lies to the left of its door | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L953) |
 | R10.21 | Both halves of a door are open while a player is on its way into its house, in it, or on its way out | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L987) |
-| R10.22 | In [the 2D view](#7-the-2d-view), the sun does not shine below the level, where a deep house can be | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L765) |
+| R10.22 | In [the 2D view](#7-the-2d-view), the sun does not shine below the level, where a deep house can be | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L768) |
 | R10.23 | The floors of a house are joined by swing stairs, that a player walks down, floor by floor | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L1012) |
 | R10.24 | The stairs inside a house swing: they are down while a player walks into or out of the house, else they are swung up against the ceiling | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L1042) |
 | R10.25 | In a house, furniture is folded into the floor and other things hang on the side walls, so that nothing on a floor blocks the way | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/houses.rs#L1070) |
@@ -471,14 +471,14 @@ Table 1: which enemies are introduced at which level
 | ID | Requirement | Status | Proof |
 |----|-------------|--------|-------|
 | R12.18 | Besides the players, there are other nsana in the game: neutral mobs, that have the same outline as the player, as the player is an nsana too, but in blues | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/level.rs#L1791), [2](screenshots/2026-12-23_release_0_23/nsana.png) |
-| R12.18.1 | When the player meets an nsana, they pass each other following the rules of nsana culture, as in Punizla in the book: the one traveling east walks over the one traveling west, who lies down | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L327) |
-| R12.18.1.1 | When the player walks east into an nsana, the nsana lies down, two blocks wide and one block high, and the player walks over it | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L330) |
-| R12.18.1.2 | When the player has passed, the nsana that lay down stands up again | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L332) |
-| R12.18.1.3 | When the player walks west into an nsana, the player ducks, see R9.13 | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L333) |
-| R12.18.2 | nsana walk forward until they reach an obstacle or the edge of a pit, after which they turn around | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L282) |
+| R12.18.1 | When the player meets an nsana, they pass each other following the rules of nsana culture, as in Punizla in the book: the one traveling east walks over the one traveling west, who lies down | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L383) |
+| R12.18.1.1 | When the player walks east into an nsana, the nsana lies down, two blocks wide and one block high, and the player walks over it | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L386) |
+| R12.18.1.2 | When the player has passed, the nsana that lay down stands up again | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L388) |
+| R12.18.1.3 | When the player walks west into an nsana, the player ducks, see R9.13 | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L389) |
+| R12.18.2 | nsana walk forward until they reach an obstacle or the edge of a pit, after which they turn around | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L338) |
 | R12.18.3 | Every level has 1 nsana, apart from the city levels, levels 4 and 8, which have 5 | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/level.rs#L1793), [2](screenshots/2026-12-23_release_0_23/nsana.png) |
 | R12.18.4 | An nsana starts walking to the west | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/level.rs#L1795), [2](screenshots/2026-12-23_release_0_23/nsana.png) |
-| R12.18.5 | As sprites never overlap (R8.5), an nsana that meets a walker enemy walks over it, and steps down on the other side | To do | [1](https://github.com/richelbilderbeek/punl/issues/88) |
+| R12.18.5 | As sprites never overlap (R8.5), an nsana that meets a walker enemy walks over it, and steps down on the other side | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L299) |
 
 ### Bar Prala
 

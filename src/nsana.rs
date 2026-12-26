@@ -49,7 +49,7 @@ impl Plugin for NsanaPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (walk_west, pass_each_other)
+            (walk_west, walk_over_walkers, pass_each_other)
                 .chain()
                 .after(crate::game::move_player)
                 // In every screen that shows a level, also the menu screens
@@ -114,6 +114,23 @@ fn walk_west(
             body.position.x = before.position.x.max(left);
             body.velocity.x = 0.0;
             nsana.east = !nsana.east;
+        }
+    }
+}
+
+/// As sprites never overlap, an nsana that meets a walker enemy walks over it.
+/// Past the walker, it steps down on the other side
+fn walk_over_walkers(
+    walkers: Query<&Body, (With<crate::game::WalkEnemy>, Without<Nsana>)>,
+    mut nsana: Query<&mut Body, (With<Nsana>, Without<Player>)>,
+) {
+    for mut body in &mut nsana {
+        for walker in &walkers {
+            if body.overlaps(walker) {
+                let top = walker.position.y + walker.size.y / 2.0;
+                body.position.y = top + body.size.y / 2.0 + 0.01;
+                body.velocity.y = body.velocity.y.max(0.0);
+            }
         }
     }
 }
