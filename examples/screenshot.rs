@@ -48,6 +48,20 @@ fn hide_player(target: Res<Target>, mut players: Query<&mut Visibility, With<Pla
     }
 }
 
+/// An invincible player flickers: in a screenshot, it is always shown,
+/// so that it is clear where its shadow comes from
+fn show_invincible_player(
+    target: Res<Target>,
+    invincible: Option<Res<PlayerInvincible>>,
+    mut players: Query<&mut Visibility, (With<Player>, Without<punl::game::Flying>)>,
+) {
+    if invincible.is_some() && target.name != "ardean_view" {
+        for mut visibility in &mut players {
+            *visibility = Visibility::Inherited;
+        }
+    }
+}
+
 fn keep_invincible(
     mut commands: Commands,
     invincible: Option<Res<PlayerInvincible>>,
@@ -120,7 +134,8 @@ fn main() {
         name: arguments[1].clone(),
     })
     .add_systems(PreUpdate, take_screenshot.after(bevy::input::InputSystems))
-    .add_systems(Update, (keep_invincible, hide_player));
+    .add_systems(Update, (keep_invincible, hide_player))
+    .add_systems(PostUpdate, show_invincible_player);
     // The language, such as `SCREENSHOT_LANGUAGE=sv` for Swedish
     if std::env::var("SCREENSHOT_LANGUAGE").as_deref() == Ok("sv") {
         app.insert_resource(punl::locale::Language::Swedish);
