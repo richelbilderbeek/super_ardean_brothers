@@ -1081,14 +1081,15 @@ The game takes place during the day, with the sun at different angles, which sho
 
 | ID | Requirement | Status | Proof |
 |----|-------------|--------|-------|
-| R27.1 | The sun shines on the 2D world of the game, and things cast shadows | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L229) |
+| R27.1 | The sun shines on the 2D world of the game, and things cast shadows | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L262) |
 | R27.2 | The angle of the sun follows the time of day of the journey (see R17.7): low in the east in the morning, in level 1, high above Dahl Radam, in level 5, and low in the west in the evening, in level 9. The 'Opening sequence' is in the afternoon | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/ardean_view.rs#L708) |
 | R27.3 | The sun is always a bit higher than the angle of the slopes of the levels, so that the far side of a slope is not in shadow as a whole | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/ardean_view.rs#L734) |
-| R27.4 | There is a minimum brightness, as if light is scattered by the sky, so that what is in shadow stays visible | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L249) |
-| R27.5 | In [the Ardean View](#6-ardean-view), what is in shadow is shown less bright | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L274) |
-| R27.6 | In [the 2D view](#7-the-2d-view), the shadows are shown | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L294), [2](screenshots/2026-12-26_light/shadows_2d.png) |
-| R27.7 | Both the blocks and the moving creatures (the players, the enemies and the mobs) cast shadows, in [the Ardean View](#6-ardean-view) and in [the 2D view](#7-the-2d-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L337) |
-| R27.8 | With the light effects, a frame still takes less than the maximum time of a frame, 16.7 milliseconds (see R23.6.4) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L360) |
+| R27.4 | There is a minimum brightness, as if light is scattered by the sky, so that what is in shadow stays visible | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L282) |
+| R27.5 | In [the Ardean View](#6-ardean-view), what is in shadow is shown less bright | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L307) |
+| R27.6 | In [the 2D view](#7-the-2d-view), the shadows are shown | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L327), [2](screenshots/2026-12-26_light/shadows_2d.png) |
+| R27.7 | Both the blocks and the moving creatures (the players, the enemies and the mobs) cast shadows, in [the Ardean View](#6-ardean-view) and in [the 2D view](#7-the-2d-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L370) |
+| R27.8 | With the light effects, a frame still takes less than the maximum time of a frame, 16.7 milliseconds (see R23.6.4) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L442) |
+| R27.9 | In [the 2D view](#7-the-2d-view), what is in shadow darkens all sprites, not only the background, as in [the Ardean View](#6-ardean-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L393), [2](screenshots/2026-12-26_light/sprites_in_shadow.png) |
 
 ## 28. Colour-blind support
 

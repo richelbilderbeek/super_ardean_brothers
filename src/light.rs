@@ -30,6 +30,10 @@ pub const SHADOW_CELL: f32 = TILE_SIZE / 2.0;
 /// The sunlight in the 2D view is drawn behind everything
 pub const SUNLIGHT_Z: f32 = -1.0;
 
+/// The shadow in the 2D view is drawn in front of the sprites, behind the Ardean View,
+/// so that the sprites in shadow are less bright too
+pub const SHADOW_Z: f32 = 5.0;
+
 /// How strong the sunlight in the 2D view is, mixed in linear light: a faint light,
 /// as the sky of the 2D view is black
 pub const SUNLIGHT_ALPHA: f32 = 0.03;
@@ -71,14 +75,23 @@ pub fn in_shadow(color: Color) -> Color {
     )
 }
 
+/// The color of the shadow in the 2D view, drawn over the sprites: black, as opaque as
+/// needed to leave what is in shadow at the minimum brightness, as seen on the screen.
+/// The colors are mixed in linear light, so the brightness on the screen is converted to that
+#[must_use]
+pub fn shadow_color() -> Color {
+    let linear_brightness = Color::srgb(SHADOW_BRIGHTNESS, 0.0, 0.0).to_linear().red;
+    Color::srgba(0.0, 0.0, 0.0, 1.0 - linear_brightness)
+}
+
 /// The color of the sunlight in the 2D view: a faint light, of the color of the sun
 #[must_use]
 pub fn sunlight_color() -> Color {
     SUN_COLOR.with_alpha(SUNLIGHT_ALPHA)
 }
 
-/// The squares of the 2D view around a center that are not in a block:
-/// the ones in the light of the sun, and the ones in shadow
+/// The squares of the 2D view around a center:
+/// the ones in the sky in the light of the sun, and the ones in shadow
 #[must_use]
 pub fn light_and_shadow_cells(
     level: &Level,
@@ -97,12 +110,11 @@ pub fn light_and_shadow_cells(
             let tile_column = (cell.x / TILE_SIZE).floor() as i32;
             let world_row = (cell.y / TILE_SIZE).floor() as i32;
             let tile = level.tile(tile_column, level.height() as i32 - 1 - world_row);
-            if tile != Tile::Empty {
-                continue;
-            }
+            // Sprites can be in a tile, such as a plant enemy in its hole, so shadows are
+            // also in tiles. The sunlight is only in the sky
             if is_in_shadow(level, casters, cell, sun_angle) {
                 shadow.push(cell);
-            } else {
+            } else if tile == Tile::Empty {
                 light.push(cell);
             }
         }
@@ -110,8 +122,7 @@ pub fn light_and_shadow_cells(
     (light, shadow)
 }
 
-/// The squares of the 2D view, around a center, that are in shadow.
-/// Only the squares that are not in a block
+/// The squares of the 2D view, around a center, that are in shadow
 #[must_use]
 pub fn shadow_cells(level: &Level, casters: &[Caster], center: Vec2, sun_angle: f32) -> Vec<Vec2> {
     light_and_shadow_cells(level, casters, center, sun_angle).1
@@ -143,6 +154,11 @@ pub fn squares_mesh(centers: &[Vec2], size: f32) -> Mesh {
 #[derive(Component)]
 pub struct Sunlight;
 
+/// The shadow in the 2D view: the squares in shadow, drawn over the sprites,
+/// so that all sprites are less bright where they are in shadow
+#[derive(Component)]
+pub struct ShadowOverlay;
+
 /// Shows the light and the shadows in the 2D view
 pub struct LightPlugin;
 
@@ -167,6 +183,14 @@ fn spawn_sunlight(
         MeshMaterial2d(materials.add(ColorMaterial::from_color(sunlight_color()))),
         Transform::from_xyz(0.0, 0.0, SUNLIGHT_Z),
     ));
+    commands.spawn((
+        DespawnOnExit(AppState::Playing),
+        ShadowOverlay,
+        Visibility::Hidden,
+        Mesh2d(meshes.add(squares_mesh(&[], SHADOW_CELL))),
+        MeshMaterial2d(materials.add(ColorMaterial::from_color(shadow_color()))),
+        Transform::from_xyz(0.0, 0.0, SHADOW_Z),
+    ));
 }
 
 /// The sunlight around the main character, with the shadows cast by the blocks and by all
@@ -178,6 +202,7 @@ fn update_sunlight(
     creatures: Query<&Body, Without<Player>>,
     shows_insides: Option<Res<ShowsInsides>>,
     mut sunlights: Query<(&Mesh2d, &mut Visibility), With<Sunlight>>,
+    mut overlays: Query<(&Mesh2d, &mut Visibility), (With<ShadowOverlay>, Without<Sunlight>)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let (Some(level), Some(main)) = (level, players.iter().next()) else {
@@ -191,18 +216,26 @@ fn update_sunlight(
         .chain(creatures.iter())
         .map(|body| (body.position, body.size / 2.0))
         .collect();
-    for (mesh, mut visibility) in &mut sunlights {
-        *visibility = if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if !shown {
-            continue;
-        }
-        let (light, _) = light_and_shadow_cells(&level.0, &casters, main.position, sun);
+    let visible = if shown {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for (_, mut visibility) in sunlights.iter_mut().chain(overlays.iter_mut()) {
+        *visibility = visible;
+    }
+    if !shown {
+        return;
+    }
+    let (light, shadow) = light_and_shadow_cells(&level.0, &casters, main.position, sun);
+    for (mesh, _) in &sunlights {
         meshes
             .insert(&mesh.0, squares_mesh(&light, SHADOW_CELL))
+            .unwrap();
+    }
+    for (mesh, _) in &overlays {
+        meshes
+            .insert(&mesh.0, squares_mesh(&shadow, SHADOW_CELL))
             .unwrap();
     }
 }
@@ -355,6 +388,55 @@ mod tests {
         let lit = view_colors_in_light(&level, &[], &[], origin, SIGHT_DISTANCE, noon);
         let shaded = view_colors_in_light(&level, &[], &[creature], origin, SIGHT_DISTANCE, noon);
         assert_eq!(shaded[270], in_shadow(lit[270]));
+    }
+
+    /// Tests R27.9: In the 2D view, what is in shadow darkens all sprites, as the shadow is
+    /// drawn over them
+    #[test]
+    fn the_2d_view_shows_sprites_in_shadow_less_bright() {
+        use crate::test_utils::*;
+        // The shadow is in front of the sprites, and leaves the minimum brightness
+        // The players are drawn at a depth of 2
+        let player_depth = 2.0;
+        assert!(SHADOW_Z.total_cmp(&player_depth).is_gt());
+        assert!(
+            SHADOW_Z
+                .total_cmp(&crate::ardean_view::ARDEAN_VIEW_Z)
+                .is_lt()
+        );
+        // What is left of white, shown on the screen, is the minimum brightness
+        let left = Color::linear_rgb(1.0 - shadow_color().alpha(), 0.0, 0.0);
+        assert!((left.to_srgba().red - SHADOW_BRIGHTNESS).abs() < 0.001);
+        // A sprite in a tile, such as a plant enemy in its hole, can be in shadow too
+        let mut level = Level::new(40, 40);
+        for column in 0..40 {
+            level.set_tile(column, 39, Tile::Ground);
+        }
+        level.set_tile(20, 30, Tile::Ground);
+        let in_the_floor = Vec2::new(20.25, 0.75) * TILE_SIZE;
+        let center = Vec2::new(20.5, 5.0) * TILE_SIZE;
+        let shadow = shadow_cells(&level, &[], center, crate::ardean_view::sun_angle(5, false));
+        assert!(
+            shadow.iter().any(|cell| cell.distance(in_the_floor) < 1.0),
+            "{shadow:?}"
+        );
+        let mut app = test_app();
+        go_to(&mut app, AppState::Playing);
+        app.insert_resource(crate::developer::TwoDView(true));
+        app.update();
+        app.update();
+        let mut overlays = app
+            .world_mut()
+            .query_filtered::<(&Mesh2d, &Visibility), With<ShadowOverlay>>();
+        let (mesh, visibility) = overlays.single(app.world()).unwrap();
+        assert_ne!(*visibility, Visibility::Hidden);
+        let vertices = app
+            .world()
+            .resource::<Assets<Mesh>>()
+            .get(&mesh.0)
+            .unwrap()
+            .count_vertices();
+        assert!(vertices > 0);
     }
 
     /// Tests R27.8: With the light effects, a frame still takes less than the maximum time of a
