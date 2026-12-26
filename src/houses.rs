@@ -11,7 +11,7 @@
 use crate::app_state::AppState;
 use crate::assets::GameAssets;
 use crate::controls::{Action, KeyBindings};
-use crate::game::{CurrentLevel, Death, LevelCleared, LevelNumber, Player};
+use crate::game::{CurrentLevel, Death, LevelCleared, LevelNumber, PLAYER_SIZE, Player};
 use crate::level::{Level, TILE_SIZE, Tile};
 use crate::physics::{Body, tile_center};
 use crate::players::Players;
@@ -20,6 +20,8 @@ use std::collections::HashSet;
 
 /// The number of keys needed to enter a house
 pub const KEYS_TO_ENTER: usize = 3;
+/// How fast a player walks on the stairs and in a house, in pixels per second
+const HOUSE_WALK_SPEED: f32 = 100.0;
 /// How long a player stays in a house, in seconds
 pub const HOUSE_SECONDS: f32 = 6.0;
 /// How long the character says something about its keys, in seconds
@@ -82,7 +84,7 @@ pub fn is_city(level_number: usize) -> bool {
 const MAX_DEPTH: usize = 5;
 
 /// A house below ground
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct House {
     pub kind: HouseKind,
     /// The column and row of the stairs of its closed door
@@ -93,12 +95,36 @@ pub struct House {
 }
 
 impl House {
+    /// The number of flights of its stairs: one per block, from the surface to its floor
+    fn flights(self) -> usize {
+        self.depth + 5
+    }
+
+    /// Where a player walks into the house: the places of the center of its body
+    fn way_in(self, level: &Level, start: Vec2) -> Vec<Vec2> {
+        let door = tile_center(level, self.column, self.row);
+        let surface = door.y + TILE_SIZE / 2.0;
+        let feet = Vec2::new(0.0, PLAYER_SIZE.y / 2.0);
+        // The player stays a bit away from the sides of the stairs
+        let (left, right) = (door.x - TILE_SIZE / 4.0, door.x + TILE_SIZE / 4.0);
+        let mut path = vec![start, Vec2::new(right, surface) + feet];
+        for step in 0..self.flights() {
+            let x = if step % 2 == 0 { left } else { right };
+            let y = surface - (step + 1) as f32 * TILE_SIZE;
+            path.push(Vec2::new(x, y) + feet);
+        }
+        let middle = door.x - TILE_SIZE / 2.0 + self.kind.width() as f32 * TILE_SIZE / 2.0;
+        let floor = surface - self.flights() as f32 * TILE_SIZE;
+        path.push(Vec2::new(middle, floor) + feet);
+        path
+    }
+
     /// The blocks that the house takes up: its room of 4 rows, and its extra stairs
     fn blocks(self) -> impl Iterator<Item = (usize, usize)> {
         let top = self.row + self.depth;
         let room = (self.column..self.column + self.kind.width())
             .flat_map(move |column| (top + 1..=top + 4).map(move |row| (column, row)));
-        let stairs = (self.row + 1..=top).map(move |row| (self.column + 1, row));
+        let stairs = (self.row + 1..=top).map(move |row| (self.column, row));
         room.chain(stairs)
     }
 
@@ -174,9 +200,24 @@ pub struct KeySound;
 #[derive(Component)]
 pub struct HouseOutline;
 
-/// The player is in a house: the game waits
+/// A flight of the stairs of a house
+#[derive(Component)]
+pub struct HouseStairs;
+
+/// The player is on its way into, in, or out of a house: the game waits
 #[derive(Resource, Debug)]
-pub struct InHouse(pub Timer);
+pub struct InHouse {
+    /// Where the player walks: from the door, down the stairs, into the house
+    path: Vec<Vec2>,
+    /// The place in the path that the player walks to
+    next: usize,
+    /// How long the player still stays inside
+    stay: Timer,
+    /// Is the player on its way out?
+    leaving: bool,
+    /// The column of the stairs of the door
+    door: usize,
+}
 
 /// What the character says about keys and houses
 #[derive(Component)]
@@ -193,12 +234,12 @@ pub fn spawn_houses(
     for house in houses_in(level, city) {
         let door = tile_center(level, house.column, house.row);
         let left = door.x - TILE_SIZE / 2.0;
-        let bottom_of_door = door.y - TILE_SIZE / 2.0;
+        let surface = door.y + TILE_SIZE / 2.0;
         let size = Vec2::new(house.kind.width() as f32, 4.0) * TILE_SIZE;
-        let top = bottom_of_door - house.depth as f32 * TILE_SIZE;
+        let top = surface - (house.depth + 1) as f32 * TILE_SIZE;
         let room = Vec2::new(left + size.x / 2.0, top - size.y / 2.0);
-        let mut outline = |image: Handle<Image>, center: Vec2, size: Vec2, flip_x: bool| {
-            commands.spawn((
+        let outline = |image: Handle<Image>, center: Vec2, size: Vec2, flip_x: bool| {
+            (
                 ChildOf(parent),
                 HouseOutline,
                 Sprite {
@@ -208,23 +249,16 @@ pub fn spawn_houses(
                 },
                 Visibility::Hidden,
                 Transform::from_translation(center.extend(-0.5)),
-            ));
+            )
         };
-        outline(
-            assets.houses[house.kind as usize].clone(),
-            room,
-            size,
-            false,
-        );
-        // A deeper house has a staircase that goes back and forth, below the door
-        for step in 0..house.depth {
-            let center = Vec2::new(
-                left + 1.5 * TILE_SIZE,
-                bottom_of_door - (step as f32 + 0.5) * TILE_SIZE,
-            );
-            let flip_x = (house.depth - step) % 2 == 1;
+        let image = assets.houses[house.kind as usize].clone();
+        commands.spawn((outline(image, room, size, false), house));
+        // The stairs go back and forth, from the door down to the floor
+        for step in 0..house.flights() {
+            let center = Vec2::new(door.x, surface - (step as f32 + 0.5) * TILE_SIZE);
             let size = Vec2::splat(TILE_SIZE);
-            outline(assets.house_stairs.clone(), center, size, flip_x);
+            let stairs = outline(assets.house_stairs.clone(), center, size, step % 2 == 0);
+            commands.spawn((stairs, HouseStairs));
         }
     }
 }
@@ -237,7 +271,7 @@ impl Plugin for HousesPlugin {
         app.add_systems(
             Update,
             (
-                (show_houses, stay_in_house, end_talk),
+                (show_houses, walk_in_house, end_talk),
                 enter_house
                     .run_if(not(resource_exists::<InHouse>))
                     .run_if(not(resource_exists::<Death>))
@@ -295,8 +329,8 @@ fn end_talk(mut commands: Commands, time: Res<Time>, mut talks: Query<(Entity, &
     }
 }
 
-/// A player that stands on a closed door and presses Down enters the house below it,
-/// with three keys. The first house of a level gives an extra life, others tell a story
+/// A player that stands on a closed door and presses Down walks into the house below it,
+/// with three keys
 fn enter_house(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
@@ -304,8 +338,8 @@ fn enter_house(
     bindings: Res<KeyBindings>,
     language: Res<crate::locale::Language>,
     level: Res<CurrentLevel>,
-    number: Res<LevelNumber>,
-    mut all_players: ResMut<Players>,
+    all_players: Res<Players>,
+    houses: Query<&House>,
     mut players: Query<(&mut Body, &Player)>,
 ) {
     if !keys.just_pressed(bindings.key(Action::Down)) {
@@ -323,8 +357,7 @@ fn enter_house(
             Tile::ClosedDoor => column as usize - 1,
             _ => continue,
         };
-        let current = all_players.current;
-        let found = all_players.keys[current].len();
+        let found = all_players.keys[all_players.current].len();
         if found == 0 {
             continue;
         }
@@ -338,30 +371,79 @@ fn enter_house(
             );
             continue;
         }
-        let first_in_level = !all_players.houses[current]
+        let Some(house) = houses
             .iter()
-            .any(|&(level, _)| level == number.0);
-        // A house gives its reward once
-        let new = all_players.houses[current].insert((number.0, door));
-        let told = all_players.houses[current].len();
-        let reward = if new && first_in_level {
-            all_players.lives[current] += 1;
-            "house-life"
-        } else {
-            STORIES[told % STORIES.len()]
+            .find(|house| (house.column, house.row) == (door, row as usize))
+        else {
+            continue;
         };
         body.velocity = Vec2::ZERO;
-        commands.insert_resource(InHouse(Timer::from_seconds(HOUSE_SECONDS, TimerMode::Once)));
-        say(&mut commands, &mut images, *language, reward, HOUSE_SECONDS);
+        commands.insert_resource(InHouse {
+            path: house.way_in(&level.0, body.position),
+            next: 1,
+            stay: Timer::from_seconds(HOUSE_SECONDS, TimerMode::Once),
+            leaving: false,
+            door,
+        });
     }
 }
 
-/// After a while, the player comes out of the house
-fn stay_in_house(mut commands: Commands, time: Res<Time>, house: Option<ResMut<InHouse>>) {
-    if let Some(mut house) = house
-        && house.0.tick(time.delta()).is_finished()
-    {
-        commands.remove_resource::<InHouse>();
+/// The player walks down the stairs into the house. Once inside, it gets its reward:
+/// the first house of a level gives an extra life, others tell a story.
+/// After a while, it walks back up to its door
+fn walk_in_house(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    time: Res<Time>,
+    language: Res<crate::locale::Language>,
+    number: Res<LevelNumber>,
+    mut all_players: ResMut<Players>,
+    house: Option<ResMut<InHouse>>,
+    mut players: Query<&mut Body, With<Player>>,
+) {
+    let Some(mut house) = house else {
+        return;
+    };
+    for mut body in &mut players {
+        if let Some(&goal) = house.path.get(house.next) {
+            body.position = body
+                .position
+                .move_towards(goal, HOUSE_WALK_SPEED * time.delta_secs());
+            body.velocity = Vec2::ZERO;
+            if body.position != goal {
+                continue;
+            }
+            if !house.leaving {
+                house.next += 1;
+                if house.next == house.path.len() {
+                    let reward = reward(&mut all_players, number.0, house.door);
+                    say(&mut commands, &mut images, *language, reward, HOUSE_SECONDS);
+                }
+            } else if house.next == 0 {
+                commands.remove_resource::<InHouse>();
+            } else {
+                house.next -= 1;
+            }
+        } else if house.stay.tick(time.delta()).is_finished() {
+            house.leaving = true;
+            house.next = house.path.len() - 1;
+        }
+    }
+}
+
+/// What a player finds in a house, as a key of `assets/locales/<language>/houses.ftl`
+fn reward(players: &mut Players, level_number: usize, door: usize) -> &'static str {
+    let current = players.current;
+    let first_in_level = !players.houses[current]
+        .iter()
+        .any(|&(level, _)| level == level_number);
+    // A house gives its reward once
+    let new = players.houses[current].insert((level_number, door));
+    if new && first_in_level {
+        players.lives[current] += 1;
+        "house-life"
+    } else {
+        STORIES[players.houses[current].len() % STORIES.len()]
     }
 }
 
@@ -413,7 +495,7 @@ mod tests {
 
     /// Wait until the player is out of the house
     fn leave(app: &mut App) {
-        for _ in 0..400 {
+        for _ in 0..1500 {
             app.update();
         }
         assert!(!inside(app));
@@ -467,6 +549,8 @@ mod tests {
         for (keys, wanted) in [(0, Visibility::Hidden), (1, Visibility::Inherited)] {
             let mut app = play(keys);
             app.update();
+            // The house and its stairs
+            assert_eq!(count::<House>(&mut app), 1);
             let mut query = app
                 .world_mut()
                 .query_filtered::<(&Visibility, &ChildOf), With<HouseOutline>>();
@@ -474,8 +558,8 @@ mod tests {
                 .iter(app.world())
                 .map(|(visibility, parent)| (*visibility, parent.parent()))
                 .collect();
-            assert_eq!(houses.len(), 1);
-            assert_eq!(houses[0].0, wanted);
+            assert_eq!(houses.len(), 1 + 5);
+            assert!(houses.iter().all(|house| house.0 == wanted));
             // Part of the 2D view
             assert!(app.world().get::<RegularView>(houses[0].1).is_some());
         }
@@ -549,9 +633,10 @@ mod tests {
         let mut app = play(3);
         let lives = players(&app).lives();
         press_down_at(&mut app, 11);
-        assert_eq!(players(&app).lives(), lives + 1);
         leave(&mut app);
+        assert_eq!(players(&app).lives(), lives + 1);
         press_down_at(&mut app, 11);
+        walk_in(&mut app);
         assert_eq!(players(&app).lives(), lives + 1);
         let mut balloons = app.world_mut().query::<&crate::tutorial::TextBalloon>();
         let said: Vec<String> = balloons.iter(app.world()).map(|b| b.0.clone()).collect();
@@ -577,7 +662,7 @@ mod tests {
                 let top = house.row + house.depth;
                 let room = (house.column..house.column + house.kind.width())
                     .flat_map(|column| (top + 1..=top + 4).map(move |row| (column, row)));
-                let stairs = (house.row + 1..=top).map(|row| (house.column + 1, row));
+                let stairs = (house.row + 1..=top).map(|row| (house.column, row));
                 for (column, row) in room.chain(stairs) {
                     let tile = level.tile(column as i32, row as i32);
                     assert!(
@@ -637,5 +722,91 @@ mod tests {
             .set_tile(5, 13, Tile::KeyBlockUp);
         press_down_at(&mut app, 5);
         assert_eq!(count::<KeySound>(&mut app), 0);
+    }
+
+    /// Where the player is
+    fn player_position(app: &mut App) -> Vec2 {
+        let mut query = app.world_mut().query_filtered::<&Body, With<Player>>();
+        query.single(app.world()).unwrap().position
+    }
+
+    /// Wait until the player has walked into the house
+    fn walk_in(app: &mut App) {
+        for _ in 0..1000 {
+            let house = app.world().resource::<InHouse>();
+            if house.next == house.path.len() {
+                return;
+            }
+            app.update();
+        }
+        panic!("The player never got inside");
+    }
+
+    fn balloons(app: &mut App) -> usize {
+        count::<crate::tutorial::TextBalloon>(app)
+    }
+
+    /// Tests R10.19: A player that enters a house walks down its stairs and is inside the house,
+    /// which is big enough for it. The extra life or the story only appear once the player is inside
+    #[test]
+    fn the_reward_appears_once_the_player_is_inside_the_house() {
+        let mut app = play(3);
+        let lives = players(&app).lives();
+        let said = balloons(&mut app);
+        press_down_at(&mut app, 11);
+        // Where the player stood on the door
+        let start = Vec2::new(11.5 * TILE_SIZE, 2.0 * TILE_SIZE + PLAYER_SIZE.y / 2.0);
+        // Still on the stairs: nothing yet
+        assert_eq!(players(&app).lives(), lives);
+        assert_eq!(balloons(&mut app), said);
+        walk_in(&mut app);
+        assert_eq!(players(&app).lives(), lives + 1);
+        assert_eq!(balloons(&mut app), said + 1);
+        // The player is in the middle of the small house, on its floor, 5 blocks down
+        let level = app.world().resource::<CurrentLevel>().0.clone();
+        let door = tile_center(&level, 10, 13);
+        let floor = door.y + TILE_SIZE / 2.0 - 5.0 * TILE_SIZE;
+        let middle = door.x - TILE_SIZE / 2.0 + 2.0 * TILE_SIZE;
+        let inside_house = Vec2::new(middle, floor + PLAYER_SIZE.y / 2.0);
+        let position = player_position(&mut app);
+        assert!(
+            position.distance(inside_house) < 0.1,
+            "{position} {inside_house}"
+        );
+        // The room is 3 blocks high, and the player fits in
+        const { assert!(PLAYER_SIZE.y <= 3.0 * TILE_SIZE) };
+        leave(&mut app);
+        app.update();
+        assert!(player_position(&mut app).distance(start) < 1.0);
+    }
+
+    /// Tests R10.20: The stairs of a house go from below the swing stairs of its door,
+    /// the left half of the door, down to the floor of the house
+    #[test]
+    fn the_stairs_of_a_house_are_below_the_swing_stairs_of_its_door() {
+        let mut app = play(3);
+        let level = app.world().resource::<CurrentLevel>().0.clone();
+        let door = tile_center(&level, 10, 13);
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Sprite), With<HouseStairs>>();
+        let mut stairs: Vec<(Vec2, bool)> = query
+            .iter(app.world())
+            .map(|(transform, sprite)| (transform.translation.truncate(), sprite.flip_x))
+            .collect();
+        stairs.sort_by(|a, b| b.0.y.total_cmp(&a.0.y));
+        // From the surface to the floor: the door, then the 4 rows of the house
+        assert_eq!(stairs.len(), 5);
+        for (step, (center, flip_x)) in stairs.into_iter().enumerate() {
+            assert_eq!(center, door - Vec2::new(0.0, step as f32 * TILE_SIZE));
+            // Back and forth, going down to the left from the door
+            assert_eq!(flip_x, step % 2 == 0);
+        }
+        // The pictures of the houses have no stairs of their own
+        for kind in HouseKind::ALL {
+            let path = format!("assets/sprites/{}.svg", kind.name());
+            let svg = std::fs::read_to_string(path).unwrap();
+            assert!(!svg.contains("L20 4"), "{}", kind.name());
+        }
     }
 }
