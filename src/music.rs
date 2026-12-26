@@ -177,4 +177,25 @@ mod tests {
         songs.insert(std::fs::read(std::path::Path::new("assets").join(MUSIC_PATH)).unwrap());
         assert_eq!(songs.len(), crate::level::LEVEL_COUNT + 1);
     }
+
+    /// Tests R18.8: No sound is harsh or distorted: no sound is louder than the maximum,
+    /// and the sounds of the enemies and neutral mobs have no high hiss
+    #[test]
+    fn no_sound_is_harsh_or_distorted() {
+        for entry in std::fs::read_dir("assets/sounds").unwrap() {
+            let path = entry.unwrap().path();
+            let file = std::fs::File::open(&path).unwrap();
+            let decoder = rodio::Decoder::try_from(file).unwrap();
+            let peak = decoder.map(f32::abs).fold(0.0, f32::max);
+            assert!(peak < 0.99, "{}: {peak}", path.display());
+        }
+        let creatures = crate::enemy_sounds::enemy_sound_names()
+            .into_iter()
+            .chain(crate::enemy_sounds::mob_sound_names());
+        for name in creatures {
+            let path = format!("assets/{}", crate::enemy_sounds::enemy_sound_path(name));
+            let found = brightness(std::path::Path::new(&path));
+            assert!(found < 1500.0, "{name}: {found} Hz");
+        }
+    }
 }

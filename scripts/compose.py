@@ -73,7 +73,11 @@ def chord_notes(root, scale, degree):
     if len(scale) == 5:
         # In a pentatonic scale, every other note is still a pleasant chord
         return [scale_note(root, scale, degree + step) for step in (0, 2, 4, 5)]
-    return [scale_note(root, scale, degree + step) for step in (0, 2, 4, 7)]
+    notes = [scale_note(root, scale, degree + step) for step in (0, 2, 4, 7)]
+    # A diminished chord sounds tense: give it a perfect fifth instead
+    if notes[2] - notes[0] == 6:
+        notes[2] += 1
+    return notes
 
 
 def compose(seed, kind):
@@ -158,8 +162,20 @@ def self_test():
     print("Self-test passed")
 
 
+def self_test_chords():
+    """Test that no chord of any song of the game is diminished: its fifth is never a tritone"""
+    for kind in KINDS:
+        for seed in [42, *range(1001, 1010)]:
+            _, bars, _ = compose(seed, kind)
+            for chord, _, _ in bars:
+                assert (chord[2] - chord[0]) % 12 != 6, (kind, seed, chord)
+    print("Self-test passed")
+
+
 if __name__ == "__main__":
     import sys
 
+    if "--self-test-chords" in sys.argv:
+        self_test_chords()
     if "--self-test" in sys.argv:
         self_test()
