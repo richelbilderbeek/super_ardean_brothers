@@ -228,7 +228,8 @@ mod tests {
     }
 
     /// Tests R17.7.3: The wind is shown in two ways: the raindrops fall slanting toward the east,
-    /// and wind streaks, short horizontal lines, fly over the screen toward the east
+    /// and wind streaks, short lines that slant as the raindrops do, fly over the screen toward
+    /// the east
     #[test]
     fn the_wind_is_shown_by_slanting_rain_and_wind_streaks() {
         // Without wind, raindrops fall straight down, and there are no wind streaks
@@ -262,6 +263,31 @@ mod tests {
         for (before, after) in streaks_before.iter().zip(streaks(&mut app)) {
             assert!(moved_east(before.x, after.x), "{} {}", before.x, after.x);
             assert!((0.0..100.0).contains(&after.x));
+        }
+    }
+
+    /// Tests R17.7.5: Wind streaks are never horizontal, also not in the 'Opening sequence': they
+    /// slant as the raindrops do
+    #[test]
+    fn wind_streaks_slant_as_the_raindrops_do() {
+        let mut app = test_app();
+        go_to(&mut app, AppState::Opening);
+        app.update();
+        let rain_rotation = -rain_slant(WIND_SPEED).atan();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&Node, &UiTransform), With<WindStreak>>();
+        let streaks: Vec<(Node, UiTransform)> = query
+            .iter(app.world())
+            .map(|(node, transform)| (node.clone(), *transform))
+            .collect();
+        assert_eq!(streaks.len(), WIND_STREAK_COUNT);
+        for (node, transform) in streaks {
+            // A standing line, that leans as a raindrop does
+            assert!(
+                matches!((node.width, node.height), (Val::Px(width), Val::Px(height)) if height > width)
+            );
+            assert!((transform.rotation.as_radians() - rain_rotation).abs() < 0.001);
         }
     }
 }
