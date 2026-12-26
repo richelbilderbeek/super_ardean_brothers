@@ -487,11 +487,15 @@ fn flashbang_text(players: &Players) -> String {
     )
 }
 
-/// In developer mode, F5 gives the player an extra life
+/// In developer mode, F5 gives the player an extra life, an extra flashbang and an extra key
 fn developer_extra_life(keys: Res<ButtonInput<KeyCode>>, mut players: ResMut<Players>) {
     if keys.just_pressed(KeyCode::F5) {
         let current = players.current;
         players.lives[current] += 1;
+        players.flashbangs[current] += 1;
+        // A key is kept per level: take the first level without a key
+        let level = (1..).find(|level| !players.keys[current].contains(level));
+        players.keys[current].extend(level);
     }
 }
 
@@ -3206,7 +3210,7 @@ mod tests {
         };
         assert!(top >= lives_top + 32.0);
         // It is updated
-        press(&mut app, KeyCode::F6);
+        press(&mut app, KeyCode::F5);
         app.update();
         assert_eq!(flashbang_text(&mut app), vec!["4x"]);
         // In Expert mode, it is never shown
@@ -3879,15 +3883,25 @@ mod tests {
         assert_eq!(player_body(&mut app).position, start);
     }
 
-    /// Tests R20.6: F5 gives the player an extra life
+    /// Tests R20.6: F5 gives the player an extra life, an extra flashbang and an extra key
     #[test]
     fn f5_gives_an_extra_life() {
         let mut app = play(&small_level());
         app.update();
         let lives = |app: &App| app.world().resource::<Players>().lives();
         assert_eq!(lives(&app), 3);
+        let flashbangs = app.world().resource::<Players>().flashbangs[0];
+        assert!(app.world().resource::<Players>().keys[0].is_empty());
         press(&mut app, KeyCode::F5);
         assert_eq!(lives(&app), 4);
+        assert_eq!(
+            app.world().resource::<Players>().flashbangs[0],
+            flashbangs + 1
+        );
+        assert_eq!(app.world().resource::<Players>().keys[0].len(), 1);
+        press(&mut app, KeyCode::F5);
+        assert_eq!(app.world().resource::<Players>().keys[0].len(), 2);
+        app.world_mut().resource_mut::<Players>().lives[0] -= 1;
         // The lives shown are updated too
         app.update();
         let shown = app

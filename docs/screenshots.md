@@ -389,7 +389,7 @@ Changes:
 - Items of question blocks appear under the block, so the player can reach them
 - Sprites never overlap: fish and enemies bounce back, hammers break
 - Level 1 is an original level, and pits are never higher at their left side
-- In debug mode, F4 goes to the next level at once and F5 gives an extra life
+- In debug mode, F4 goes to the next level at once and F5 gives an extra life, flashbang and key
 
 [![The 'Start level' screen](screenshots/2026-12-22_release_0_14/level_start.png)](screenshots/2026-12-22_release_0_14/level_start.png)
 [![The ground as an outline, in level 1](screenshots/2026-12-22_release_0_14/level_1_28.png)](screenshots/2026-12-22_release_0_14/level_1_28.png)

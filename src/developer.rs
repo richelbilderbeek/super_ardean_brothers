@@ -316,7 +316,7 @@ mod tests {
         assert_eq!(*app.world().resource::<TwoDView>(), TwoDView(true));
     }
 
-    /// Tests R20.8: Developer mode can only be triggered by users that have a keyboard
+    /// Tests R20.7: Developer mode can only be triggered by users that have a keyboard
     #[test]
     fn developer_mode_needs_a_keyboard() {
         // The keys that can be pressed on the screen are the control keys, of which none is a letter
@@ -355,7 +355,7 @@ mod tests {
         );
     }
 
-    /// Tests R20.9: Developer mode is disabled whenever the user starts a game in Expert mode
+    /// Tests R20.8: Developer mode is disabled whenever the user starts a game in Expert mode
     #[test]
     fn developer_mode_is_disabled_in_expert_mode() {
         let mut app = test_app();

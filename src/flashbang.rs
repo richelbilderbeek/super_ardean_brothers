@@ -95,9 +95,6 @@ impl Plugin for FlashbangPlugin {
                     pick_up_flashbangs
                         .run_if(in_state(AppState::Playing))
                         .run_if(resource_exists::<Players>),
-                    developer_flashbang
-                        .run_if(crate::developer::in_developer_mode)
-                        .run_if(resource_exists::<Players>),
                 )
                     .chain(),
             );
@@ -269,14 +266,6 @@ fn pick_up_flashbangs(
                 ));
             }
         }
-    }
-}
-
-/// In developer mode, F6 gives the player an extra flashbang
-fn developer_flashbang(keys: Res<ButtonInput<KeyCode>>, mut players: ResMut<Players>) {
-    if keys.just_pressed(KeyCode::F6) {
-        let current = players.current;
-        players.flashbangs[current] += 1;
     }
 }
 
@@ -543,13 +532,5 @@ mod tests {
             assert!(shown(&app), "{menu:?}");
             assert_eq!(app.world().resource::<Players>().flashbangs, [0, 0]);
         }
-    }
-
-    /// Tests R20.7: F6 gives the player an extra flashbang
-    #[test]
-    fn f6_gives_an_extra_flashbang() {
-        let mut app = play();
-        press(&mut app, KeyCode::F6);
-        assert_eq!(count_of_flashbangs(&app), START_FLASHBANGS + 1);
     }
 }
