@@ -40,19 +40,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import synth  # noqa: E402
 from compose import render  # noqa: E402
+from creature_notes import ENEMY_SOUNDS, MOB_SOUNDS, frequency  # noqa: E402
 
 SAMPLE_RATE = 32000
 TARGET = "assets/music/theme.ogg"
-
-NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-
-
-def frequency(note):
-    """The frequency of a note such as 'A4' or 'G#5', in Hz"""
-    name, octave = note[:-1], int(note[-1])
-    midi = 12 * (octave + 1) + NOTE_NAMES.index(name)
-    return 440.0 * 2 ** ((midi - 69) / 12)
-
 
 def envelope(length, attack=0.005, release=0.03):
     """A volume envelope that avoids clicks at the start and end of a note"""
@@ -135,7 +126,7 @@ def hit_sound():
     freq = 880 * np.exp(-t * 2.5) * (1 + 0.05 * np.sin(2 * np.pi * 12 * t))
     phase = np.cumsum(freq) / SAMPLE_RATE
     sound = np.where(phase % 1.0 < 0.5, 1.0, -1.0) * np.exp(-t * 2.0) * envelope(len(t))
-    return sound * 0.8
+    return sound * 0.6
 
 
 def grow_sound():
@@ -175,7 +166,7 @@ def stomp_sound():
     t = np.arange(int(duration * SAMPLE_RATE)) / SAMPLE_RATE
     freq = np.where(t < 0.1, 220, 440) * (1 + t)
     phase = np.cumsum(freq) / SAMPLE_RATE
-    return np.where(phase % 1.0 < 0.5, 1.0, -1.0) * np.exp(-t * 8) * envelope(len(t)) * 0.8
+    return np.where(phase % 1.0 < 0.5, 1.0, -1.0) * np.exp(-t * 8) * envelope(len(t)) * 0.6
 
 
 def extra_life_sound():
@@ -205,8 +196,8 @@ def flashbang_sound():
     t = np.arange(int(duration * SAMPLE_RATE)) / SAMPLE_RATE
     random = np.random.default_rng(3)
     bang = random.uniform(-1.0, 1.0, len(t)) * np.exp(-t * 12)
-    ringing = 0.3 * np.sin(2 * np.pi * 3000 * t) * np.exp(-t * 3)
-    return (bang + ringing) * envelope(len(t)) * 0.7
+    ringing = 0.15 * np.sin(2 * np.pi * frequency("G6") * t) * np.exp(-t * 4)
+    return (bang + ringing) * envelope(len(t)) * 0.6
 
 
 # The 'Game Over' song: slow and sad, in C minor, it lasts exactly 5 seconds
@@ -216,6 +207,25 @@ GAME_OVER_MELODY = [(67, 4), (63, 3), (62, 4), (60, 3), (58, 4), (56, 3), (55, 4
 
 def game_over_song():
     return calm_song(GAME_OVER_CHORDS, GAME_OVER_MELODY, 5.0, 5.0 / 28)
+
+
+def soft_wave(wave, phase, freq, limit):
+    """A square or saw wave made of only its overtones below a limit, in Hz, so that
+    it does not buzz or whistle. The overtones fade faster than in the pure wave"""
+    sound = np.zeros(len(phase))
+    step = 2 if wave == "square" else 1
+    for multiple in range(1, 32, step):
+        sound += np.where(freq * multiple < limit, np.sin(2 * np.pi * multiple * phase) / multiple ** 1.5, 0.0)
+    return sound
+
+
+def low_noise(samples, limit):
+    """Noise without its high tones above a limit, in Hz, as loud as before at its loudest"""
+    spectrum = np.fft.rfft(samples)
+    frequencies = np.fft.rfftfreq(len(samples), 1 / SAMPLE_RATE)
+    spectrum /= 1 + (frequencies / limit) ** 4
+    soft = np.fft.irfft(spectrum, len(samples))
+    return soft / np.max(np.abs(soft))
 
 
 def enemy_sound(base, wave, notes, duration, wobble=0.0, slide=0.0):
@@ -229,64 +239,16 @@ def enemy_sound(base, wave, notes, duration, wobble=0.0, slide=0.0):
         t = np.arange(n) / SAMPLE_RATE
         freq = base * 2 ** (step / 12) * (1 + wobble * np.sin(2 * np.pi * 20 * t)) * (1 + slide * t / note_duration)
         phase = np.cumsum(freq) / SAMPLE_RATE
-        if wave == "square":
-            sound = np.where(phase % 1.0 < 0.5, 1.0, -1.0)
+        if wave in ("square", "saw"):
+            sound = soft_wave(wave, phase, freq, 2500)
         elif wave == "triangle":
             sound = 2 * np.abs(2 * (phase % 1.0) - 1) - 1
-        elif wave == "saw":
-            sound = 2 * (phase % 1.0) - 1
         else:
-            sound = random.uniform(-1, 1, n) * (np.sin(2 * np.pi * phase) > 0)
+            sound = low_noise(random.uniform(-1, 1, n), 700) * (np.sin(2 * np.pi * phase) > 0)
         total.append(sound * envelope(n, release=note_duration / 2))
     pattern = np.concatenate(total) * 0.3
     # The sound plays over and over again: repeat the pattern to fill about a second, without a pause
     return np.tile(pattern, max(1, round(1.0 / duration)))
-
-
-# The sound of every kind of enemy: base frequency, wave, notes, duration, wobble, slide
-ENEMY_SOUNDS = {
-    "harmless_walker": (220, "square", [0, -5], 0.2, 0.0, 0.0),
-    "forward_walker": (260, "square", [0, 7], 0.2, 0.0, 0.0),
-    "horizontal_walker": (300, "saw", [0, -7, 0], 0.3, 0.0, 0.0),
-    "upwards_walker": (350, "triangle", [0, 12], 0.2, 0.0, 0.3),
-    "plant_enemy": (330, "triangle", [0, 0, 0], 0.3, 0.0, 0.0),
-    "balat_srar": (180, "triangle", [0, 3, 7, 3], 0.6, 0.03, 0.0),
-    "mil_dwili": (140, "triangle", [0, -2, -5, -2], 0.8, 0.06, -0.1),
-    "tahti_neml": (700, "square", [0, 2, 0, 2], 0.1, 0.0, 0.0),
-    "aggressive_walker": (900, "square", [0], 0.12, 0.0, -0.5),
-    "harmless_floater": (260, "triangle", [0, -3, -6], 0.35, 0.05, 0.0),
-    "forward_floater": (290, "triangle", [0, 4, 0, -3], 0.35, 0.05, 0.0),
-    "downward_floater": (240, "triangle", [0, -5, -10], 0.35, 0.05, -0.3),
-    "upwards_floater": (280, "triangle", [0, 5, 10], 0.35, 0.05, 0.3),
-    "aggressive_floater": (600, "square", [0, 6], 0.15, 0.05, 0.0),
-    "harmless_bouncer": (200, "square", [0, 12, 0], 0.25, 0.0, 0.5),
-    "forward_bouncer": (230, "square", [0, 7, 12], 0.25, 0.0, 0.5),
-    "downward_bouncer": (210, "saw", [12, 7, 0], 0.25, 0.0, -0.5),
-    "upwards_bouncer": (250, "saw", [0, 5, 12], 0.25, 0.0, 0.5),
-    "aggressive_bouncer": (700, "square", [0, 12], 0.12, 0.0, 0.5),
-    # A low hiss, from deep in its pit
-    "bes_sallur": (110, "saw", [0, 1, 0, -1], 0.5, 0.08, 0.0),
-}
-
-
-# The soft sound of every kind of neutral mob: base frequency, wave, notes, duration, wobble, slide.
-# These are softer and calmer than the sounds of the enemies
-MOB_SOUNDS = {
-    # A mushroom that hums softly
-    "bar_prala": (150, "triangle", [0, 0, 2, 0], 1.6, 0.02, 0.0),
-    # A crop that rustles in the wind
-    "jirri_basla": (420, "noise", [0, 0, 0, 0], 1.2, 0.0, 0.0),
-    # The shrine of Dahl Radam: a slow chime
-    "shrine": (262, "triangle", [0, 7, 12, 7], 2.0, 0.01, 0.0),
-    # A Ra Nifid hoots
-    "ra_nifid": (300, "triangle", [0, 5, 0, -3], 1.0, 0.04, 0.0),
-    # An Ilma Kabosh bubbles on the water
-    "ilma_kabosh": (520, "triangle", [0, 4, 0, 7], 0.6, 0.08, 0.2),
-    # An nsana hums a tune while walking
-    "nsana": (247, "triangle", [0, 2, 4, 2], 1.2, 0.0, 0.0),
-    # A Zar Hyet: a tiny high squeak
-    "zar_hyet": (1300, "triangle", [0, 0], 0.4, 0.1, 0.0),
-}
 
 
 def murmur_sound():
@@ -331,10 +293,12 @@ def main():
     write_ogg(extra_life_sound(), "assets/sounds/extra_life.ogg")
     write_ogg(pling_sound(), "assets/sounds/pling.ogg")
     write_ogg(flashbang_sound(), "assets/sounds/flashbang.ogg")
-    for name, (base, wave, notes, duration, wobble, slide) in ENEMY_SOUNDS.items():
-        write_ogg(enemy_sound(base, wave, notes, duration, wobble, slide), f"assets/sounds/{name}.ogg")
-    for name, (base, wave, notes, duration, wobble, slide) in MOB_SOUNDS.items():
-        write_ogg(0.6 * enemy_sound(base, wave, notes, duration, wobble, slide), f"assets/sounds/{name}.ogg")
+    for name, (note, wave, notes, duration, wobble, slide) in ENEMY_SOUNDS.items():
+        sound = enemy_sound(frequency(note), wave, notes, duration, wobble, slide)
+        write_ogg(sound, f"assets/sounds/{name}.ogg")
+    for name, (note, wave, notes, duration, wobble, slide) in MOB_SOUNDS.items():
+        sound = 0.6 * enemy_sound(frequency(note), wave, notes, duration, wobble, slide)
+        write_ogg(sound, f"assets/sounds/{name}.ogg")
     write_ogg(murmur_sound(), "assets/sounds/murmur.ogg")
     write_ogg(game_over_song(), "assets/music/game_over.ogg")
     write_ogg(happy_song(LEVEL_CLEARED_CHORDS, LEVEL_CLEARED_MELODY, 5.0), "assets/music/level_cleared.ogg")
