@@ -434,7 +434,8 @@ fn update_sunlight(
     for (mut transform, mut visibility) in &mut sunlights {
         *visibility = visible;
         transform.translation.x = main.position.x;
-        transform.translation.y = main.position.y;
+        // Below the level is ground, where the sun does not shine
+        transform.translation.y = main.position.y.max(SHADOW_REACH.y * TILE_SIZE);
     }
     for (_, mut visibility) in &mut overlays {
         *visibility = visible;
@@ -759,5 +760,26 @@ mod tests {
         let milliseconds = start.elapsed().as_secs_f32() * 1000.0 / runs as f32;
         // Measured without optimizations, the game itself is faster
         assert!(milliseconds < 16.7, "{milliseconds} ms");
+    }
+
+    /// Tests R10.22: In the 2D view, the sun does not shine below the level, where a deep
+    /// house can be
+    #[test]
+    fn the_sun_does_not_shine_below_the_level() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut world = World::new();
+        world.insert_resource(CurrentLevel(Level::new(10, 15)));
+        world.insert_resource(Assets::<Mesh>::default());
+        world.spawn((
+            Player { on_ground: true },
+            Body::new(Vec2::new(80.0, 16.0), Vec2::new(16.0, 32.0)),
+        ));
+        let sunlight = world
+            .spawn((Sunlight, Transform::default(), Visibility::Hidden))
+            .id();
+        world.run_system_once(update_sunlight).unwrap();
+        let center = world.get::<Transform>(sunlight).unwrap().translation.y;
+        assert!(center - SHADOW_REACH.y * TILE_SIZE >= 0.0);
     }
 }
