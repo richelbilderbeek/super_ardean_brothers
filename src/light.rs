@@ -7,6 +7,15 @@
 //! The Ardean View shows what is in shadow less bright.
 //! The 2D view shows the sunlight as a faint light in the sky, so that the shadows,
 //! where there is no sunlight, are seen.
+//!
+//! A player casts a shadow on the ground, away from the sun:
+//!
+//! ![A player casts a shadow on the ground](https://richelbilderbeek.github.io/punl/images/lighting/shadow_on_the_ground.svg)
+//!
+//! A block casts a shadow on part of a sprite, and a sprite is in its own shadow
+//! on its side away from the sun:
+//!
+//! ![A block casts a shadow on part of a sprite](https://richelbilderbeek.github.io/punl/images/lighting/sprite_in_shadow.svg)
 
 use crate::app_state::AppState;
 use crate::ardean_view::{SIGHT_DISTANCE, SUN_COLOR, box_hit, tile_hit};
@@ -72,8 +81,10 @@ pub fn is_on_the_side_away_from_the_sun(
     half_size: Vec2,
     sun: Vec2,
 ) -> bool {
+    // A sprite stands upright: its side away from the sun is the side away from where the sun
+    // shines from, the east or the west
     let offset = point - center;
-    offset.abs().cmplt(half_size).all() && offset.dot(sun) < 0.0
+    offset.abs().cmplt(half_size).all() && offset.x * sun.x < 0.0
 }
 
 /// Is a point in a tile in shadow? The surface of a tile is lit as a whole:

@@ -1216,9 +1216,9 @@ mod tests {
         else {
             panic!("The Ardean View has vertex colors");
         };
-        // Looking straight up, the character sees the cross
-        let red = thing_color(Thing::Cross, Side::Horizontal)
-            .unwrap()
+        // Looking straight up, the character sees the underside of the cross,
+        // which is in its own shadow, as it is away from the sun
+        let red = crate::light::in_shadow(thing_color(Thing::Cross, Side::Horizontal).unwrap())
             .to_linear()
             .to_f32_array();
         assert_eq!(colors[4 * 90], red);
