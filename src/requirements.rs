@@ -449,6 +449,16 @@ mod tests {
         assert!(insides.contains(r#"class="bone""#));
         assert!(insides.contains(r#"class="shell-muscle""#));
         assert!(insides.contains(r#"class="spike-muscle""#));
+        // The stabbing takes 0.2 seconds, as in the game: the animation is only
+        // slowed down by resting between stabbings, for visual reasons
+        for name in ["forward_walker_stabbing", "forward_walker_stabbing_2d"] {
+            let svg = read(&format!("assets/animations/{name}.svg"));
+            assert!(
+                svg.contains(r#"keyTimes="0;0.04;0.08;0.12;0.16;0.2;1""#),
+                "{name}"
+            );
+            assert!(svg.contains(r#"dur="1s""#), "{name}");
+        }
     }
 
     /// Tests R22.29: The 'Contributing' page asks for playtesters: new players, of whom we watch

@@ -66,11 +66,17 @@ def animate(svg):
     return re.sub(r"<path[^>]*stroke-dashoffset=\"[^\"]*\"[^>]*/>", add_animation, svg)
 
 
-# The stabbing of a walker enemy takes this many seconds, after which it starts again
-STAB_DURATION = 3.0
-# The moments of the stabbing, as fractions of its duration:
-# the shell opens, the spike is out, the spike is in again, the shell is closed again
-STAB_TIMES = "0;0.2;0.4;0.6;0.8;1"
+# The stabbing of a walker enemy takes this many seconds, as in the game
+STAB_DURATION = 0.2
+# On the website, the animation is slowed down for visual reasons: after each stabbing,
+# it waits until this many seconds have passed, so that the stabbing can be watched
+STAB_PERIOD = 1.0
+# The moments of the stabbing, as fractions of the period:
+# the shell opens, the spike is out, the spike is in again, the shell is closed again,
+# after which the animation rests until the period is over
+STAB_TIMES = ";".join(
+    [number(STAB_DURATION / STAB_PERIOD * i / 5) for i in range(6)] + ["1"]
+)
 # How far each half of the red outside of the shell moves away, sideways to the spike
 SHELL_DISTANCE = 2.2
 # The length and half the width of the spike
@@ -102,12 +108,12 @@ def stab_svg(with_insides):
     across = (-direction[1], direction[0])
     tip = (SPIKE_LENGTH * direction[0], SPIKE_LENGTH * direction[1])
     side = (SPIKE_HALF_WIDTH * across[0], SPIKE_HALF_WIDTH * across[1])
-    timing = f'dur="{number(STAB_DURATION)}s" keyTimes="{STAB_TIMES}" repeatCount="indefinite"'
+    timing = f'dur="{number(STAB_PERIOD)}s" keyTimes="{STAB_TIMES}" repeatCount="indefinite"'
     spike = (
         f'<g class="spike" transform="translate({number(middle[0])} {number(middle[1])})">'
-        f'<animate attributeName="opacity" values="0;1;1;1;1;0" {timing}/>'
+        f'<animate attributeName="opacity" values="0;1;1;1;1;0;0" {timing}/>'
         f'<g><animateTransform attributeName="transform" type="scale" '
-        f'values="0.01;0.01;1;1;0.01;0.01" {timing}/>'
+        f'values="0.01;0.01;1;1;0.01;0.01;0.01" {timing}/>'
         f'<path stroke="{red}" d="M{number(side[0])} {number(side[1])} L{number(tip[0])} {number(tip[1])} '
         f'L{number(-side[0])} {number(-side[1])}"/></g></g>'
     )
@@ -119,7 +125,7 @@ def stab_svg(with_insides):
     moving_shell = "".join(
         f'<g class="shell"><animateTransform attributeName="transform" type="translate" '
         f'values="0 0;{number(move[0])} {number(move[1])};{number(move[0])} {number(move[1])};'
-        f'{number(move[0])} {number(move[1])};0 0;0 0" {timing}/>{"".join(pieces)}</g>'
+        f'{number(move[0])} {number(move[1])};0 0;0 0;0 0" {timing}/>{"".join(pieces)}</g>'
         for (pieces, _), move in zip(halves, moves)
     )
     insides = ""
@@ -138,8 +144,8 @@ def stab_svg(with_insides):
             inner = (shell_corner[0] + 0.6 * (center[0] - shell_corner[0]) / 7.25,
                      shell_corner[1] + 0.6 * (center[1] - shell_corner[1]) / 7.25)
             moved = (inner[0] + move[0], inner[1] + move[1])
-            xs = ";".join(number(v) for v in [inner[0], moved[0], moved[0], moved[0], inner[0], inner[0]])
-            ys = ";".join(number(v) for v in [inner[1], moved[1], moved[1], moved[1], inner[1], inner[1]])
+            xs = ";".join(number(v) for v in [inner[0], moved[0], moved[0], moved[0], inner[0], inner[0], inner[0]])
+            ys = ";".join(number(v) for v in [inner[1], moved[1], moved[1], moved[1], inner[1], inner[1], inner[1]])
             muscles += (
                 f'<line class="shell-muscle" stroke="{SHELL_MUSCLE}" stroke-width="0.4" '
                 f'x1="{number(anchor[0])}" y1="{number(anchor[1])}" x2="{number(inner[0])}" y2="{number(inner[1])}">'
@@ -151,7 +157,7 @@ def stab_svg(with_insides):
             f'<line class="spike-muscle" stroke="{SPIKE_MUSCLE}" stroke-width="0.4" '
             f'x1="{number(center[0] - 3.0)}" y1="{number(center[1] - 0.4)}" '
             f'x2="{number(middle[0])}" y2="{number(middle[1])}">'
-            f'<animate attributeName="stroke-width" values="0.4;0.4;0.9;0.9;0.4;0.4" {timing}/></line>'
+            f'<animate attributeName="stroke-width" values="0.4;0.4;0.9;0.9;0.4;0.4;0.4" {timing}/></line>'
         )
         insides = bones + muscles
     width, height = 22, 12
