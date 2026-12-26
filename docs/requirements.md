@@ -478,6 +478,7 @@ Table 1: which enemies are introduced at which level
 | R12.18.2 | nsana walk forward until they reach an obstacle or the edge of a pit, after which they turn around | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/nsana.rs#L282) |
 | R12.18.3 | Every level has 1 nsana, apart from the city levels, levels 4 and 8, which have 5 | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/level.rs#L1793), [2](screenshots/2026-12-23_release_0_23/nsana.png) |
 | R12.18.4 | An nsana starts walking to the west | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/level.rs#L1795), [2](screenshots/2026-12-23_release_0_23/nsana.png) |
+| R12.18.5 | As sprites never overlap (R8.5), an nsana that meets a walker enemy walks over it, and steps down on the other side | To do | [1](https://github.com/richelbilderbeek/punl/issues/88) |
 
 ### Bar Prala
 

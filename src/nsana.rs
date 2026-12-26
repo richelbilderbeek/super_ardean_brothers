@@ -279,6 +279,45 @@ mod tests {
         );
     }
 
+    /// Tests R12.18.5: As sprites never overlap (R8.5), an nsana that meets a walker enemy walks
+    /// over it, and steps down on the other side
+    #[test]
+    fn an_nsana_walks_over_a_walker() {
+        // A flat level, with an nsana walking west to a harmless walker walking east
+        let mut level = flat_level();
+        level.set_tile(14, 12, Tile::Nsana);
+        level.set_tile(8, 12, Tile::WalkEnemy);
+        let mut app = test_app();
+        let path = temp_level_path("nsana_walker");
+        level.save(&path).unwrap();
+        app.insert_resource(LevelPath(path));
+        go_to(&mut app, AppState::Playing);
+        let walker = |app: &mut App| {
+            *app.world_mut()
+                .query_filtered::<&Body, With<crate::game::WalkEnemy>>()
+                .single(app.world())
+                .unwrap()
+        };
+        let (_, start) = nsana(&mut app);
+        let mut was_on_top = false;
+        for _ in 0..300 {
+            // The player far to the east, so that it does not meet the nsana
+            walk(&mut app, 40.0, 0.0);
+            app.update();
+            let (_, body) = nsana(&mut app);
+            let other = walker(&mut app);
+            // Their sprites never overlap
+            assert!(!body.overlaps(&other), "{body:?} {other:?}");
+            let on_top = body.position.y > start.position.y + 1.0;
+            was_on_top |= on_top;
+            // Once passed, the nsana is back on the ground, at the other side of the walker
+            if was_on_top && !on_top && (body.position.x - other.position.x).abs() > TILE_SIZE {
+                return;
+            }
+        }
+        panic!("The nsana did not walk over the walker");
+    }
+
     /// Tests R12.18.2: nsana walk forward until they reach an obstacle or the edge of a pit,
     /// after which they turn around
     #[test]
