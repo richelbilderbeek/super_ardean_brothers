@@ -439,6 +439,45 @@ mod tests {
         assert!(vertices > 0);
     }
 
+    /// The squares in the top half block of a floor at the bottom of a level, that are in shadow,
+    /// as the numbers of their columns of squares
+    fn shaded_floor(casters: &[Caster], sun: f32) -> Vec<i32> {
+        let level = level_with_a_floor();
+        let center = Vec2::new(20.0, 3.0) * TILE_SIZE;
+        let shadow = shadow_cells(&level, casters, center, sun);
+        let mut columns: Vec<i32> = shadow
+            .iter()
+            .filter(|cell| (cell.y - (TILE_SIZE - SHADOW_CELL / 2.0)).abs() < 0.01)
+            .map(|cell| (cell.x / SHADOW_CELL).floor() as i32)
+            .collect();
+        columns.sort_unstable();
+        columns
+    }
+
+    /// Tests R27.10: Something is in the light of the sun when nothing is between it and the sun,
+    /// else it is in shadow. The surface of the ground is lit as a whole: what is on top of a
+    /// block is in the light or in shadow as the point just above it
+    /// Tests R27.11: The ground is bright in the light and dark in the shadow, never dashed: on
+    /// flat ground, a shadow is one dark part, and the ground at both sides of it is bright
+    #[test]
+    fn the_ground_is_lit_as_a_whole() {
+        for sun in [
+            sun_angle(1, false),
+            sun_angle(5, false),
+            sun_angle(9, false),
+        ] {
+            // Nothing casts a shadow: the whole surface of the ground is in the light
+            assert_eq!(shaded_floor(&[], sun), Vec::<i32>::new(), "{sun}");
+            // A player casts one shadow, with bright ground at both sides
+            let player: Caster = (Vec2::new(20.5, 2.0) * TILE_SIZE, Vec2::new(8.0, 16.0));
+            let shadow = shaded_floor(&[player], sun);
+            assert_ne!(shadow.len(), 0);
+            let first = shadow[0];
+            let expected: Vec<i32> = (first..first + shadow.len() as i32).collect();
+            assert_eq!(shadow, expected, "{sun}");
+        }
+    }
+
     /// Tests R27.8: With the light effects, a frame still takes less than the maximum time of a
     /// frame, 16.7 milliseconds (see R23.6.4)
     #[test]

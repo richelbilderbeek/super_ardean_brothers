@@ -1076,9 +1076,23 @@ These requirements come from [the guidelines for humans to contribute](contribut
 | R26.17.4 | To protect the repo, only the repo owner can create, change or delete release tags | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/requirements.rs#L2447) |
 | R26.17.5 | To welcome Pull Requests of collaborators, the AI agent of the repo owner accepts these for the repo owner, when nothing harmful nor big is done | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/requirements.rs#L2449) |
 
-## 27. Light
+## 27. Lighting
 
 The game takes place during the day, with the sun at different angles, which shows in shadows.
+The sun is so far away that its rays are parallel.
+Something is in the light of the sun when nothing is between it and the sun, else it is in shadow.
+What is in the light is bright, what is in shadow is dark, at the minimum brightness.
+
+A player casts a shadow on the ground, away from the sun.
+The ground is bright in the light, and dark in the shadow: never dashed.
+
+[![A player casts a shadow on the ground](images/lighting/shadow_on_the_ground.svg)](images/lighting/shadow_on_the_ground.svg)
+
+A block casts a shadow on part of a sprite: that part of the sprite is darker.
+
+[![A block casts a shadow on part of a sprite](images/lighting/sprite_in_shadow.svg)](images/lighting/sprite_in_shadow.svg)
+
+The pictures are made by the script [`scripts/create_lighting_images.py`](https://github.com/richelbilderbeek/punl/blob/main/scripts/create_lighting_images.py).
 
 | ID | Requirement | Status | Proof |
 |----|-------------|--------|-------|
@@ -1091,6 +1105,8 @@ The game takes place during the day, with the sun at different angles, which sho
 | R27.7 | Both the blocks and the moving creatures (the players, the enemies and the mobs) cast shadows, in [the Ardean View](#6-ardean-view) and in [the 2D view](#7-the-2d-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L370) |
 | R27.8 | With the light effects, a frame still takes less than the maximum time of a frame, 16.7 milliseconds (see R23.6.4) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L442) |
 | R27.9 | In [the 2D view](#7-the-2d-view), what is in shadow darkens all sprites, not only the background, as in [the Ardean View](#6-ardean-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L393), [2](screenshots/2026-12-26_light/sprites_in_shadow.png) |
+| R27.10 | Something is in the light of the sun when nothing is between it and the sun, else it is in shadow. The surface of the ground is lit as a whole: what is on top of a block is in the light or in shadow as the point just above it | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.11 | The ground is bright in the light and dark in the shadow, never dashed: on flat ground, a shadow is one dark part, and the ground at both sides of it is bright | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
 
 ## 28. Colour-blind support
 

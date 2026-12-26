@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160">
+<rect width="320" height="160" fill="#000000"/>
+<circle cx="290" cy="24" r="12" fill="#fff099"/>
+<line x1="92.0" y1="69.2" x2="40" y2="116" stroke="#fff099" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="147.0" y1="69.2" x2="95" y2="116" stroke="#fff099" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="202.0" y1="69.2" x2="150" y2="116" stroke="#fff099" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="257.0" y1="69.2" x2="205" y2="116" stroke="#fff099" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="312.0" y1="69.2" x2="260" y2="116" stroke="#fff099" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="0" y1="120" x2="147.57549940683228" y2="120" stroke="#ffffff" stroke-width="3"/>
+<line x1="147.57549940683228" y1="120" x2="192" y2="120" stroke="#737373" stroke-width="3"/>
+<line x1="192" y1="120" x2="320" y2="120" stroke="#ffffff" stroke-width="3"/>
+<rect x="192" y="78" width="16" height="40" fill="none" stroke="#ff4040" stroke-width="2"/>
+<text x="10" y="145" fill="#ffffff" font-family="sans-serif" font-size="11">bright</text>
+<text x="147.57549940683228" y="145" fill="#ffffff" font-family="sans-serif" font-size="11">shadow</text>
+<text x="250" y="145" fill="#ffffff" font-family="sans-serif" font-size="11">bright</text>
+</svg>
