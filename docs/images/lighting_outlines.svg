@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 470" width="1280" height="470">
+  <title>Lighting: the outline of the ground is dark only where it is in shadow</title>
+  <rect width="1280" height="470" fill="white"/>
+  <!-- the Ardean View -->
+  <circle cx="610" cy="230" r="225" fill="none" stroke="black" stroke-width="6"/>
+  <!-- the sun and its rays, shining from the upper right to the lower left -->
+  <line x1="705" y1="65" x2="735" y2="20" stroke="gold" stroke-width="16"/>
+  <line x1="545" y1="290" x2="612" y2="183" stroke="gold" stroke-width="5"/>
+  <line x1="750" y1="290" x2="850" y2="120" stroke="gold" stroke-width="5"/>
+  <!-- the ground: bright, as it is in the light -->
+  <polyline points="185,245 425,245 425,295 780,295 780,250 1012,250" fill="none" stroke="red" stroke-width="6"/>
+  <!-- the ground in the shadow of the player and of the wall at the right: dark -->
+  <line x1="548" y1="293" x2="610" y2="293" stroke="darkred" stroke-width="8"/>
+  <line x1="750" y1="293" x2="780" y2="293" stroke="darkred" stroke-width="8"/>
+  <!-- the player -->
+  <circle cx="607" cy="214" r="9" fill="none" stroke="red" stroke-width="5"/>
+  <polyline points="607,223 607,258 590,285 M607,258 618,290 M583,245 628,247" fill="none" stroke="red" stroke-width="5"/>
+  <!-- what the Ardean View sees: bright, except where the ground is in shadow -->
+  <path d="M388,222 L405,330 L460,398" fill="none" stroke="red" stroke-width="6"/>
+  <path d="M460,398 L610,455" fill="none" stroke="darkred" stroke-width="8"/>
+  <path d="M615,455 L700,432 L752,405 L800,348" fill="none" stroke="red" stroke-width="6"/>
+  <path d="M800,348 L830,270" fill="none" stroke="darkred" stroke-width="8"/>
+</svg>

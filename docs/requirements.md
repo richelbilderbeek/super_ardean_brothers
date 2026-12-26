@@ -1092,6 +1092,23 @@ The game takes place during the day, with the sun at different angles, which sho
 | R27.8 | With the light effects, a frame still takes less than the maximum time of a frame, 16.7 milliseconds (see R23.6.4) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L442) |
 | R27.9 | In [the 2D view](#7-the-2d-view), what is in shadow darkens all sprites, not only the background, as in [the Ardean View](#6-ardean-view) | Done | [1](https://github.com/richelbilderbeek/punl/blob/main/src/light.rs#L393), [2](screenshots/2026-12-26_light/sprites_in_shadow.png) |
 
+### Lighting
+
+Light makes the outline of the ground bright; only where the ground is in shadow, its outline is dark.
+In the picture below, the sun is high in the upper right, the player stands in a hole,
+bright outlines are light red and outlines in shadow are dark red:
+
+![Lighting: bright outlines, and dark outlines where there is shadow](images/lighting_outlines.svg)
+
+| ID | Requirement | Status | Proof |
+|----|-------------|--------|-------|
+| R27.10 | Ground that is in the light is shown bright, and ground that is in shadow is shown dark. Dark ground is never dashed: it is dark over its whole shadow, and bright everywhere else | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.10.1 | The ground directly left of a player, when the sun is in the upper right, is dark, as it is in the shadow of that player | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.10.2 | The ground left of the shadow of a player is bright over its whole width, not dashed | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.10.3 | The ground right of a player, up to the foot of the wall at its right, is bright over its whole width, not dashed | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.10.4 | The ground directly left of a wall that rises to the right, is dark, as it is in the shadow of that wall | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+| R27.10.5 | [The Ardean View](#6-ardean-view) shows the same: where its circle sees ground in shadow, it is dark, elsewhere it is bright | To do | [1](https://github.com/richelbilderbeek/punl/issues/89) |
+
 ## 28. Colour-blind support
 
 Requirements to let colour-blind players play, as [the Ardean View](#6-ardean-view) relies on telling colours apart.
