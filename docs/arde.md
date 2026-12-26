@@ -111,6 +111,10 @@ and the animals and plants of the sea are in the opening sequence.
 | [![hadmsh_hab](sprites/hadmsh_hab.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/hadmsh_hab.svg) | The Hadmsh Hab is an alga that is most similar to kelp on Earth |
 | [![bar_prala](sprites/bar_prala.svg){ width="64" }](https://github.com/richelbilderbeek/punl/blob/main/assets/sprites/bar_prala.svg) | The Bar Prala is a plant that is most similar to the mushroom on Earth |
 
+The game does not display the true colors of life on Arde.
+Instead, the colors are changed to adapt to the human spectrum,
+and we will never know how the Ardeans perceive their environment.
+
 Flat-lying plants compete for light by laying their leaves over those of their neighbors,
 which makes the ground shimmer.
 
