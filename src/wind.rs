@@ -18,7 +18,8 @@ pub const WIND_STREAK_COUNT: usize = 12;
 /// How fast a wind streak flies over the screen, in percent of its width per second
 pub const WIND_STREAK_SPEED: f32 = 45.0;
 
-/// A wind streak: a short horizontal line that flies over the screen toward the east,
+/// A wind streak: a short line, slanting as the raindrops do, that flies over the screen toward
+/// the east,
 /// at a place on the screen, in percent of its width and height
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct WindStreak {
@@ -54,16 +55,23 @@ fn shows_wind(state: Option<Res<State<crate::app_state::AppState>>>) -> bool {
     })
 }
 
-/// The node of a wind streak: a short, thin, faint white horizontal line
+/// The node of a wind streak: a short, thin, faint white standing line,
+/// which leans as the raindrops do, see `wind_streak_rotation`
 fn wind_streak_node(streak: WindStreak) -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: percent(streak.x),
         top: percent(streak.y),
-        width: px(28),
-        height: px(1),
+        width: px(1),
+        height: px(28),
         ..default()
     }
+}
+
+/// A wind streak leans as the raindrops do in the wind, so that it is never horizontal
+#[must_use]
+pub fn wind_streak_rotation() -> UiTransform {
+    UiTransform::from_rotation(Rot2::radians(-rain_slant(WIND_SPEED).atan()))
 }
 
 /// In a level with wind, spread the wind streaks over the screen
@@ -90,6 +98,7 @@ fn spawn_wind_streaks(commands: &mut Commands, state: crate::app_state::AppState
             DespawnOnExit(state),
             streak,
             wind_streak_node(streak),
+            wind_streak_rotation(),
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.35)),
         ));
     }
