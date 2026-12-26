@@ -70,7 +70,10 @@ pub fn is_in_shadow(level: &Level, casters: &[Caster], point: Vec2, sun_angle: f
         })
 }
 
-/// Is a point in a caster, on its side away from the sun?
+/// Is a point in a caster, on its side away from the sun? The sides of a sprite toward the sun
+/// are lit, such as its roof when the sun is high. Deeper inside, away from the sun,
+/// the sprite is in its own shadow: where the sunlight would have to go through more of the
+/// sprite than half its smallest size
 #[must_use]
 pub fn is_on_the_side_away_from_the_sun(
     point: Vec2,
@@ -78,10 +81,24 @@ pub fn is_on_the_side_away_from_the_sun(
     half_size: Vec2,
     sun: Vec2,
 ) -> bool {
-    // A sprite stands upright: its side away from the sun is the side away from where the sun
-    // shines from, the east or the west
     let offset = point - center;
-    offset.abs().cmplt(half_size).all() && offset.x * sun.x < 0.0
+    offset.abs().cmplt(half_size).all()
+        && through_sprite(offset, half_size, sun) > half_size.min_element()
+}
+
+/// How far the sunlight goes through a sprite to reach a point in it,
+/// given as where it is from the center of the sprite
+fn through_sprite(offset: Vec2, half_size: Vec2, sun: Vec2) -> f32 {
+    let through = |position: f32, half: f32, speed: f32| {
+        if speed > 0.0 {
+            (half - position) / speed
+        } else if speed < 0.0 {
+            (-half - position) / speed
+        } else {
+            f32::INFINITY
+        }
+    };
+    through(offset.x, half_size.x, sun.x).min(through(offset.y, half_size.y, sun.y))
 }
 
 /// A color, as it is in shadow: less bright, at the minimum brightness
@@ -155,6 +172,10 @@ fn cut(parts: Vec<(f32, f32)>, from: f32, to: f32) -> Vec<(f32, f32)> {
 fn swept_shadow(caster: &ShadowCaster, direction: Vec2, y: f32) -> Vec<(f32, f32)> {
     let low = caster.center - caster.half_size;
     let high = caster.center + caster.half_size;
+    // Most casters are far above or below a row: these cast nothing on it
+    if y >= high.y || y <= low.y - SHADOW_DISTANCE * direction.y {
+        return vec![];
+    }
     // A point of the box moved a distance away from the sun is at this height,
     // so the distance is between these
     let nearest = ((low.y - y) / direction.y).max(0.0);
@@ -172,15 +193,31 @@ fn swept_shadow(caster: &ShadowCaster, direction: Vec2, y: f32) -> Vec<(f32, f32
             parts = cut(parts, not_low.x, not_high.x);
         }
     }
-    // A sprite is in its own shadow on its side away from the sun
-    if caster.is_sprite && direction.x != 0.0 && y > low.y && y < high.y {
-        parts.push(if direction.x > 0.0 {
-            (low.x, caster.center.x)
-        } else {
-            (caster.center.x, high.x)
-        });
+    // A sprite is in its own shadow, deeper inside, away from the sun
+    if caster.is_sprite && y > low.y && y < high.y {
+        parts.extend(own_shadow(caster, direction, y));
     }
     parts
+}
+
+/// Where, at a height, a sprite is in its own shadow: where the sunlight would have to go
+/// through more of the sprite than half its smallest size, see `is_on_the_side_away_from_the_sun`
+fn own_shadow(caster: &ShadowCaster, direction: Vec2, y: f32) -> Option<(f32, f32)> {
+    let depth = caster.half_size.min_element();
+    let low = caster.center - caster.half_size;
+    let high = caster.center + caster.half_size;
+    // Through the top: the sunlight comes from above
+    if (high.y - y) / direction.y <= depth {
+        return None;
+    }
+    let (from, to) = if direction.x > 0.0 {
+        (low.x, high.x - depth * direction.x)
+    } else if direction.x < 0.0 {
+        (low.x - depth * direction.x, high.x)
+    } else {
+        (low.x, high.x)
+    };
+    (to > from).then_some((from, to))
 }
 
 /// Parts of a row, joined where they overlap, so that nothing is in shadow twice
@@ -197,10 +234,16 @@ fn joined(mut parts: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
 }
 
 /// The blocks around a center that cast a shadow: the blocks at the surface,
-/// which have an empty tile above or next to them. The blocks below these are in their shadow
-fn surface_blocks(level: &Level, center: Vec2, reach: Vec2) -> Vec<ShadowCaster> {
-    let first = ((center - reach) / TILE_SIZE).floor();
-    let last = ((center + reach) / TILE_SIZE).ceil();
+/// which have an empty tile above or next to them. The blocks below these are in their shadow.
+/// Blocks further away, toward the sun, can cast a shadow into what is shown too
+fn surface_blocks(
+    level: &Level,
+    center: Vec2,
+    reach: Vec2,
+    toward_the_sun: Vec2,
+) -> Vec<ShadowCaster> {
+    let first = ((center - reach + toward_the_sun.min(Vec2::ZERO)) / TILE_SIZE).floor();
+    let last = ((center + reach + toward_the_sun.max(Vec2::ZERO)) / TILE_SIZE).ceil();
     let mut blocks = Vec::new();
     for world_row in first.y as i32..last.y as i32 {
         for column in first.x as i32..last.x as i32 {
@@ -240,14 +283,14 @@ pub fn shadow_rows(
 ) -> Vec<ShadowRow> {
     let direction = sun_direction(sun_angle);
     let reach = SHADOW_REACH * TILE_SIZE;
-    // Blocks further away can cast a shadow into what is shown too
-    let margin = Vec2::new(SHADOW_DISTANCE, SHADOW_DISTANCE);
+    // Blocks further away, toward the sun, can cast a shadow into what is shown too
+    let toward_the_sun = direction * SHADOW_DISTANCE;
     let boxes: Vec<(Vec2, Vec2)> = casters
         .iter()
         .map(|&(center, half_size)| (center - half_size, center + half_size))
         .collect();
     let overlaps = |a: (Vec2, Vec2), b: (Vec2, Vec2)| a.0.cmplt(b.1).all() && b.0.cmplt(a.1).all();
-    let shadow_casters: Vec<ShadowCaster> = surface_blocks(level, center, reach + margin)
+    let shadow_casters: Vec<ShadowCaster> = surface_blocks(level, center, reach, toward_the_sun)
         .into_iter()
         .chain(
             casters
@@ -272,6 +315,10 @@ pub fn shadow_rows(
         let y = (row as f32 + 0.5) * SHADOW_ROW;
         let parts = shadow_casters
             .iter()
+            .filter(|caster| {
+                y < caster.center.y + caster.half_size.y
+                    && y > caster.center.y - caster.half_size.y - SHADOW_DISTANCE * direction.y
+            })
             .flat_map(|caster| swept_shadow(caster, direction, y))
             .map(|(from, to)| (from.max(center.x - reach.x), to.min(center.x + reach.x)))
             .filter(|(from, to)| to > from)
@@ -636,8 +683,9 @@ mod tests {
         }
     }
 
-    /// Tests R27.12: A sprite is lit on its side toward the sun, and is in its own shadow on its
-    /// side away from the sun, in the Ardean View and in the 2D view
+    /// Tests R27.12: A sprite is lit on its sides toward the sun, such as its roof when the sun is
+    /// high, and is in its own shadow deeper inside, away from the sun, in the Ardean View and in
+    /// the 2D view
     #[test]
     fn a_sprite_is_in_its_own_shadow_away_from_the_sun() {
         let level = Level::new(40, 40);
@@ -656,6 +704,19 @@ mod tests {
         let rows = shadow_rows(&level, &[plant], plant.0, morning);
         assert!(is_in_2d_shadow(&rows, left));
         assert!(!is_in_2d_shadow(&rows, right));
+        // With the sun high above, the roof of a temple is lit as a whole,
+        // and deeper inside, it is in its own shadow
+        let temple: Caster = (Vec2::new(20.5, 20.0) * TILE_SIZE, Vec2::splat(24.0));
+        let noon = sun_angle(5, false);
+        let rows = shadow_rows(&level, &[temple], temple.0, noon);
+        for x in [-20.0, -10.0, 0.0, 10.0, 20.0] {
+            let roof = temple.0 + Vec2::new(x, 20.0);
+            assert!(!is_in_shadow(&level, &[temple], roof, noon));
+            assert!(!is_in_2d_shadow(&rows, roof));
+            let bottom = temple.0 + Vec2::new(x, -20.0);
+            assert!(is_in_shadow(&level, &[temple], bottom, noon));
+            assert!(is_in_2d_shadow(&rows, bottom));
+        }
     }
 
     /// Tests R27.13: In the 2D view, the edges of the shadows are straight lines, not blocky
