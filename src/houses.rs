@@ -842,6 +842,10 @@ mod tests {
     /// with 2 blocks of headroom, into the house, which lies to the left of its door
     #[test]
     fn a_house_has_one_straight_flight_of_stairs() {
+        // A door at the left edge of a level has no room for the stairs
+        let mut edge = Level::new(10, 15);
+        edge.set_tile(1, 5, Tile::ClosedDoorStairs);
+        assert_eq!(houses_in(&edge, false).len(), 0);
         let mut app = play(3);
         let level = app.world().resource::<CurrentLevel>().0.clone();
         let door = tile_center(&level, 10, 13);
