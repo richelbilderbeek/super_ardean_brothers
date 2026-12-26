@@ -154,6 +154,10 @@ pub fn light_and_shadow_cells(
             let world_row = (cell.y / TILE_SIZE).floor() as i32;
             let row = level.height() as i32 - 1 - world_row;
             let tile = level.tile(tile_column, row);
+            // Below the level is ground
+            if row >= level.height() as i32 {
+                continue;
+            }
             // Sprites can be in a tile, such as a plant enemy in its hole, so shadows are
             // also in tiles. The sunlight is only in the sky
             if tile == Tile::Empty {
@@ -576,5 +580,16 @@ mod tests {
         let milliseconds = start.elapsed().as_secs_f32() * 1000.0 / runs as f32;
         // Measured without optimizations, the game itself is faster
         assert!(milliseconds < 16.7, "{milliseconds} ms");
+    }
+
+    /// Tests R10.22: In the 2D view, the sun does not shine below the level, where a deep
+    /// house can be
+    #[test]
+    fn the_sun_does_not_shine_below_the_level() {
+        let level = Level::new(10, 15);
+        let (light, shadow) =
+            light_and_shadow_cells(&level, &[], Vec2::new(5.0 * TILE_SIZE, 0.0), 1.0);
+        assert!(light.iter().any(|cell| cell.y > 0.0));
+        assert!(light.iter().chain(&shadow).all(|cell| cell.y > 0.0));
     }
 }

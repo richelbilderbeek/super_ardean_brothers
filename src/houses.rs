@@ -2,7 +2,8 @@
 //!
 //! A player finds keys in crates in the ground. With one key, the 2D view shows the houses
 //! below the closed doors. With three keys, the player can enter a house,
-//! by standing on its door and pressing Down.
+//! by standing on its door and pressing Down. The door opens, and a straight flight of stairs,
+//! with headroom, goes down to the left, into the house.
 //!
 //! <img src="https://richelbilderbeek.github.io/punl/sprites/house_small.svg" alt="house_small" height="64">
 //! <img src="https://richelbilderbeek.github.io/punl/sprites/house_family.svg" alt="house_family" height="64">
@@ -81,7 +82,7 @@ pub fn is_city(level_number: usize) -> bool {
 }
 
 /// How many blocks a house can lie deeper than directly below its door
-const MAX_DEPTH: usize = 5;
+const MAX_DEPTH: usize = 8;
 
 /// A house below ground
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -100,42 +101,56 @@ impl House {
         self.depth + 5
     }
 
-    /// Where a player walks into the house: the places of the center of its body
+    /// The column of the left wall of its room. The house lies to the left of its door,
+    /// where the straight flight of stairs arrives. None at the left edge of the level
+    fn left(self) -> Option<usize> {
+        self.column.checked_sub(self.depth + self.kind.width())
+    }
+
+    /// Where a player walks into the house: the places of the center of its body.
+    /// From the door, straight down the stairs, to the floor left of the foot of the stairs
     fn way_in(self, level: &Level, start: Vec2) -> Vec<Vec2> {
         let door = tile_center(level, self.column, self.row);
         let surface = door.y + TILE_SIZE / 2.0;
         let feet = Vec2::new(0.0, PLAYER_SIZE.y / 2.0);
-        // The player stays a bit away from the sides of the stairs
-        let (left, right) = (door.x - TILE_SIZE / 4.0, door.x + TILE_SIZE / 4.0);
-        let mut path = vec![start, Vec2::new(right, surface) + feet];
-        for step in 0..self.flights() {
-            let x = if step % 2 == 0 { left } else { right };
-            let y = surface - (step + 1) as f32 * TILE_SIZE;
-            path.push(Vec2::new(x, y) + feet);
-        }
-        let middle = door.x - TILE_SIZE / 2.0 + self.kind.width() as f32 * TILE_SIZE / 2.0;
-        let floor = surface - self.flights() as f32 * TILE_SIZE;
-        path.push(Vec2::new(middle, floor) + feet);
-        path
+        // The stairs start at the right side of the door, and go down to the left
+        let top = Vec2::new(door.x + 1.5 * TILE_SIZE, surface);
+        let drop = self.flights() as f32 * TILE_SIZE;
+        let foot = top - Vec2::splat(drop);
+        let left = door.x - TILE_SIZE / 2.0 - (self.depth + self.kind.width()) as f32 * TILE_SIZE;
+        let middle = Vec2::new(f32::midpoint(left, foot.x), foot.y);
+        vec![start, top + feet, foot + feet, middle + feet]
     }
 
-    /// The blocks that the house takes up: its room of 4 rows, and its extra stairs
-    fn blocks(self) -> impl Iterator<Item = (usize, usize)> {
-        let top = self.row + self.depth;
-        let room = (self.column..self.column + self.kind.width())
-            .flat_map(move |column| (top + 1..=top + 4).map(move |row| (column, row)));
-        let stairs = (self.row + 1..=top).map(move |row| (self.column, row));
-        room.chain(stairs)
+    /// The blocks that the house takes up: its room of 4 rows, and the way down to it,
+    /// with the stairs and the headroom above them. None at the left edge of the level
+    fn blocks(self) -> Option<HashSet<(usize, usize)>> {
+        let left = self.left()?;
+        let ceiling = self.row + self.depth + 1;
+        let mut blocks: HashSet<(usize, usize)> = (left..left + self.kind.width())
+            .flat_map(|column| (ceiling..ceiling + 4).map(move |row| (column, row)))
+            .collect();
+        for step in 0..self.depth + 2 {
+            let column = self.column - step;
+            blocks.extend([column + 1, column, column - 1].map(|column| (column, self.row + step)));
+        }
+        Some(blocks)
     }
 
     /// Is there only ground where the house is, and no other house?
     /// Below the level is ground too
     fn fits(self, level: &Level, taken: &HashSet<(usize, usize)>) -> bool {
+        let (Some(left), Some(blocks)) = (self.left(), self.blocks()) else {
+            return false;
+        };
         let below_level = |row: usize| row >= level.height();
-        let in_ground = self.blocks().all(|(column, row)| {
+        let in_ground = blocks.into_iter().all(|(column, row)| {
+            // Its own door is where the stairs start
+            let own_door = row == self.row && (column == self.column || column == self.column + 1);
             column < level.width()
                 && !taken.contains(&(column, row))
-                && (below_level(row)
+                && (own_door
+                    || below_level(row)
                     || matches!(
                         level.tile(column as i32, row as i32),
                         Tile::Ground | Tile::Brick
@@ -143,7 +158,7 @@ impl House {
         });
         // Above its roof is ground, and no plant, that goes down into the block below it
         let top = self.row + self.depth;
-        let covered = (self.column..self.column + self.kind.width()).all(|column| {
+        let covered = (left..left + self.kind.width()).all(|column| {
             let tile = level.tile(column as i32, top as i32);
             below_level(top) || (tile.is_solid() && tile != Tile::PlantEnemy)
         });
@@ -167,9 +182,6 @@ pub fn houses_in(level: &Level, city: bool) -> Vec<House> {
     let mut taken = HashSet::new();
     let mut houses = vec![];
     for (index, &(column, row)) in doors.iter().enumerate() {
-        let room = doors
-            .get(index + 1)
-            .map_or(usize::MAX, |&(next, _)| next - column);
         let wanted = &sizes[..=index % sizes.len()];
         // A house of the wanted size lies deeper, before it gets smaller
         let house = wanted
@@ -183,9 +195,9 @@ pub fn houses_in(level: &Level, city: bool) -> Vec<House> {
                     depth,
                 })
             })
-            .find(|house| house.kind.width() <= room && house.fits(level, &taken));
+            .find(|house| house.fits(level, &taken));
         if let Some(house) = house {
-            taken.extend(house.blocks());
+            taken.extend(house.blocks().into_iter().flatten());
             houses.push(house);
         }
     }
@@ -215,8 +227,9 @@ pub struct InHouse {
     stay: Timer,
     /// Is the player on its way out?
     leaving: bool,
-    /// The column of the stairs of the door
+    /// The column and row of the stairs of the door
     door: usize,
+    row: usize,
 }
 
 /// What the character says about keys and houses
@@ -233,9 +246,9 @@ pub fn spawn_houses(
 ) {
     for house in houses_in(level, city) {
         let door = tile_center(level, house.column, house.row);
-        let left = door.x - TILE_SIZE / 2.0;
         let surface = door.y + TILE_SIZE / 2.0;
         let size = Vec2::new(house.kind.width() as f32, 4.0) * TILE_SIZE;
+        let left = door.x - TILE_SIZE / 2.0 - (house.depth + house.kind.width()) as f32 * TILE_SIZE;
         let top = surface - (house.depth + 1) as f32 * TILE_SIZE;
         let room = Vec2::new(left + size.x / 2.0, top - size.y / 2.0);
         let outline = |image: Handle<Image>, center: Vec2, size: Vec2, flip_x: bool| {
@@ -253,12 +266,20 @@ pub fn spawn_houses(
         };
         let image = assets.houses[house.kind as usize].clone();
         commands.spawn((outline(image, room, size, false), house));
-        // The stairs go back and forth, from the door down to the floor
-        for step in 0..house.flights() {
-            let center = Vec2::new(door.x, surface - (step as f32 + 0.5) * TILE_SIZE);
+        // A block of stairs going down to the left, that starts in the column `x`
+        let step = |x: f32, row: usize| {
+            let center = Vec2::new(x, surface - (row as f32 + 0.5) * TILE_SIZE);
             let size = Vec2::splat(TILE_SIZE);
-            let stairs = outline(assets.house_stairs.clone(), center, size, step % 2 == 0);
-            commands.spawn((stairs, HouseStairs));
+            outline(assets.house_stairs.clone(), center, size, true)
+        };
+        // One straight flight, from the door down to the floor
+        for row in 0..house.flights() {
+            let x = door.x + (1.0 - row as f32) * TILE_SIZE;
+            commands.spawn((step(x, row), HouseStairs));
+        }
+        // The ceiling above the stairs: 2 blocks of headroom, down to the room
+        for row in 0..house.depth + 2 {
+            commands.spawn(step(door.x - (1.0 + row as f32) * TILE_SIZE, row));
         }
     }
 }
@@ -271,7 +292,7 @@ impl Plugin for HousesPlugin {
         app.add_systems(
             Update,
             (
-                (show_houses, walk_in_house, end_talk),
+                (show_houses, walk_in_house, open_door, end_talk),
                 enter_house
                     .run_if(not(resource_exists::<InHouse>))
                     .run_if(not(resource_exists::<Death>))
@@ -384,6 +405,7 @@ fn enter_house(
             stay: Timer::from_seconds(HOUSE_SECONDS, TimerMode::Once),
             leaving: false,
             door,
+            row: row as usize,
         });
     }
 }
@@ -429,6 +451,29 @@ fn walk_in_house(
             house.next = house.path.len() - 1;
         }
     }
+}
+
+/// The door is open, both halves of it, while a player goes through it or is in its house
+fn open_door(
+    house: Option<Res<InHouse>>,
+    mut tiles: Query<(&crate::assets::TileCell, &mut Visibility), Without<HouseOutline>>,
+    mut open: Local<Option<(usize, usize)>>,
+) {
+    let wanted = house.map(|house| (house.door, house.row));
+    if wanted == *open {
+        return;
+    }
+    for (cell, mut visibility) in &mut tiles {
+        let of = |(door, row): (usize, usize)| {
+            cell.row == row && (cell.column == door || cell.column == door + 1)
+        };
+        if wanted.is_some_and(of) {
+            *visibility = Visibility::Hidden;
+        } else if open.is_some_and(of) {
+            *visibility = Visibility::Inherited;
+        }
+    }
+    *open = wanted;
 }
 
 /// What a player finds in a house, as a key of `assets/locales/<language>/houses.ftl`
@@ -558,7 +603,8 @@ mod tests {
                 .iter(app.world())
                 .map(|(visibility, parent)| (*visibility, parent.parent()))
                 .collect();
-            assert_eq!(houses.len(), 1 + 5);
+            // The room, 5 blocks of stairs and 2 of the ceiling above them
+            assert_eq!(houses.len(), 1 + 5 + 2);
             assert!(houses.iter().all(|house| house.0 == wanted));
             // Part of the 2D view
             assert!(app.world().get::<RegularView>(houses[0].1).is_some());
@@ -575,11 +621,11 @@ mod tests {
             let houses = houses_in(&level, is_city(number));
             assert_eq!(houses.len(), level.find(Tile::ClosedDoor).len());
             sizes.extend(houses.iter().map(|house| house.kind.width()));
-            for pair in houses.windows(2) {
-                assert!(
-                    pair[0].column + pair[0].kind.width() <= pair[1].column,
-                    "level {number}"
-                );
+            let mut taken = HashSet::new();
+            for house in houses {
+                for block in house.blocks().unwrap() {
+                    assert!(taken.insert(block), "level {number}");
+                }
             }
         }
         assert_eq!(sizes, [4, 7, 11].into());
@@ -659,26 +705,36 @@ mod tests {
             assert_eq!(houses.len(), level.find(Tile::ClosedDoor).len());
             let mut taken = std::collections::HashSet::new();
             for house in houses {
-                let top = house.row + house.depth;
-                let room = (house.column..house.column + house.kind.width())
-                    .flat_map(|column| (top + 1..=top + 4).map(move |row| (column, row)));
-                let stairs = (house.row + 1..=top).map(|row| (house.column, row));
-                for (column, row) in room.chain(stairs) {
+                let left = house.column - house.depth - house.kind.width();
+                let ceiling = house.row + house.depth + 1;
+                let mut blocks: HashSet<(usize, usize)> = (left..left + house.kind.width())
+                    .flat_map(|column| (ceiling..ceiling + 4).map(move |row| (column, row)))
+                    .collect();
+                // The way down: the stairs and the headroom above them
+                for step in 0..house.depth + 2 {
+                    for column in house.column - step - 1..=house.column - step + 1 {
+                        blocks.insert((column, house.row + step));
+                    }
+                }
+                for (column, row) in blocks {
                     let tile = level.tile(column as i32, row as i32);
+                    let door = row == house.row
+                        && matches!(tile, Tile::ClosedDoorStairs | Tile::ClosedDoor);
                     assert!(
-                        row >= level.height() || matches!(tile, Tile::Ground | Tile::Brick),
+                        door || row >= level.height() || matches!(tile, Tile::Ground | Tile::Brick),
                         "level {number}: {tile:?} at column {column}, row {row}"
                     );
                     assert!(taken.insert((column, row)), "level {number}");
                 }
-                // The ground goes on above the house: nothing is cut off at its roof
-                for column in house.column..house.column + house.kind.width() {
-                    let tile = level.tile(column as i32, top as i32);
+                // The ground goes on above the room: nothing is cut off at its roof
+                for column in left..left + house.kind.width() {
+                    let tile = level.tile(column as i32, ceiling as i32 - 1);
                     assert!(
-                        !matches!(
-                            tile,
-                            Tile::Empty | Tile::Water | Tile::Quicksand | Tile::PlantEnemy
-                        ),
+                        ceiling > level.height()
+                            || !matches!(
+                                tile,
+                                Tile::Empty | Tile::Water | Tile::Quicksand | Tile::PlantEnemy
+                            ),
                         "level {number}: {tile:?} above column {column}"
                     );
                 }
@@ -766,7 +822,8 @@ mod tests {
         let level = app.world().resource::<CurrentLevel>().0.clone();
         let door = tile_center(&level, 10, 13);
         let floor = door.y + TILE_SIZE / 2.0 - 5.0 * TILE_SIZE;
-        let middle = door.x - TILE_SIZE / 2.0 + 2.0 * TILE_SIZE;
+        // Between the left wall of the house and the foot of the stairs
+        let middle = door.x - TILE_SIZE / 2.0 - 3.5 * TILE_SIZE;
         let inside_house = Vec2::new(middle, floor + PLAYER_SIZE.y / 2.0);
         let position = player_position(&mut app);
         assert!(
@@ -780,10 +837,10 @@ mod tests {
         assert!(player_position(&mut app).distance(start) < 1.0);
     }
 
-    /// Tests R10.20: The stairs of a house go from below the swing stairs of its door,
-    /// the left half of the door, down to the floor of the house
+    /// Tests R10.20: A house has one straight flight of stairs, from its door down to the left,
+    /// with 2 blocks of headroom, into the house, which lies to the left of its door
     #[test]
-    fn the_stairs_of_a_house_are_below_the_swing_stairs_of_its_door() {
+    fn a_house_has_one_straight_flight_of_stairs() {
         let mut app = play(3);
         let level = app.world().resource::<CurrentLevel>().0.clone();
         let door = tile_center(&level, 10, 13);
@@ -798,15 +855,39 @@ mod tests {
         // From the surface to the floor: the door, then the 4 rows of the house
         assert_eq!(stairs.len(), 5);
         for (step, (center, flip_x)) in stairs.into_iter().enumerate() {
-            assert_eq!(center, door - Vec2::new(0.0, step as f32 * TILE_SIZE));
-            // Back and forth, going down to the left from the door
-            assert_eq!(flip_x, step % 2 == 0);
+            let step = step as f32 * TILE_SIZE;
+            // Down to the left, starting in the right half of the door
+            assert_eq!(center, door + Vec2::new(TILE_SIZE - step, -step));
+            assert!(flip_x);
         }
-        // The pictures of the houses have no stairs of their own
-        for kind in HouseKind::ALL {
-            let path = format!("assets/sprites/{}.svg", kind.name());
-            let svg = std::fs::read_to_string(path).unwrap();
-            assert!(!svg.contains("L20 4"), "{}", kind.name());
-        }
+        // The house is left of its door
+        let mut query = app.world_mut().query_filtered::<&Transform, With<House>>();
+        let room = query.single(app.world()).unwrap().translation.x;
+        assert!(room + 2.0 * TILE_SIZE <= door.x - TILE_SIZE / 2.0);
+    }
+
+    /// Tests R10.21: Both halves of a door are open while a player is on its way into its house,
+    /// in it, or on its way out
+    #[test]
+    fn a_door_is_open_while_the_player_is_in_its_house() {
+        let mut app = play(3);
+        let door = |app: &mut App| {
+            let mut query = app
+                .world_mut()
+                .query::<(&crate::assets::TileCell, &Visibility)>();
+            let halves: Vec<Visibility> = query
+                .iter(app.world())
+                .filter(|(cell, _)| cell.row == 13 && [10, 11].contains(&cell.column))
+                .map(|(_, visibility)| *visibility)
+                .collect();
+            assert_eq!(halves.len(), 2);
+            halves
+        };
+        assert!(!door(&mut app).contains(&Visibility::Hidden));
+        press_down_at(&mut app, 11);
+        assert_eq!(door(&mut app), [Visibility::Hidden; 2]);
+        leave(&mut app);
+        app.update();
+        assert!(!door(&mut app).contains(&Visibility::Hidden));
     }
 }

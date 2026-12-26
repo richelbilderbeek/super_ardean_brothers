@@ -420,8 +420,44 @@ def build(number, seed=None):
         for row in range(0, tops[column]):
             level.set(column, row, FINISH)
     add_dam_remnants(level, number, tops, steps, rng)
+    space_doors(level, tops)
     add_key(level, number, tops, used)
     return level
+
+
+# How far closed doors are at least apart, so that each has room for the stairs to its house
+DOOR_SPACING = 5
+
+
+def space_doors(level, tops):
+    """Move a closed door that is too close to the door at its left, to the right, or else
+    move the door at its left further left. This does not use random numbers,
+    so that the rest of the level does not change"""
+    def free(column, row, door):
+        """Can a door move here, with a ground block at its left and at its right?"""
+        return all(tops[other] == row
+                   and (level.get(other, row) in (GROUND, BRICK) or other in (door, door + 1))
+                   for other in range(column - 1, column + 3))
+
+    def move(door, column):
+        row = tops[door]
+        level.set(door, row, GROUND)
+        level.set(door + 1, row, GROUND)
+        level.set(column, row, CLOSED_DOOR_STAIRS)
+        level.set(column + 1, row, CLOSED_DOOR)
+
+    doors = [column for column in range(WIDTH) if level.get(column, tops[column]) == CLOSED_DOOR_STAIRS]
+    for index in range(1, len(doors)):
+        left, right = doors[index - 1], doors[index]
+        if right - left >= DOOR_SPACING:
+            continue
+        if free(left + DOOR_SPACING, tops[right], right):
+            move(right, left + DOOR_SPACING)
+            doors[index] = left + DOOR_SPACING
+        else:
+            assert free(right - DOOR_SPACING, tops[left], left), f"No room to space the doors at {left}"
+            move(left, right - DOOR_SPACING)
+            doors[index - 1] = right - DOOR_SPACING
 
 
 # The levels with a key of a house, each in a crate in the ground.
