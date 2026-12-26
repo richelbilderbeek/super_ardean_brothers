@@ -52,15 +52,47 @@ pub fn sun_direction(sun_angle: f32) -> Vec2 {
 }
 
 /// Is a point in the shadow of a block or of a caster?
-/// The caster that the point is in casts no shadow on it
+/// A caster is in its own shadow on its side away from the sun
 #[must_use]
 pub fn is_in_shadow(level: &Level, casters: &[Caster], point: Vec2, sun_angle: f32) -> bool {
     let direction = sun_direction(sun_angle);
     tile_hit(level, point, direction, SHADOW_DISTANCE).is_some()
         || casters.iter().any(|&(center, half_size)| {
-            box_hit(point, direction, center, half_size)
-                .is_some_and(|(distance, _)| distance <= SHADOW_DISTANCE)
+            is_on_the_side_away_from_the_sun(point, center, half_size, direction)
+                || box_hit(point, direction, center, half_size)
+                    .is_some_and(|(distance, _)| distance <= SHADOW_DISTANCE)
         })
+}
+
+/// Is a point in a caster, on its side away from the sun?
+#[must_use]
+pub fn is_on_the_side_away_from_the_sun(
+    point: Vec2,
+    center: Vec2,
+    half_size: Vec2,
+    sun: Vec2,
+) -> bool {
+    let offset = point - center;
+    offset.abs().cmplt(half_size).all() && offset.dot(sun) < 0.0
+}
+
+/// Is a point in a tile in shadow? The surface of a tile is lit as a whole:
+/// a point in a tile is in the light or in shadow as the point just above the tile.
+/// A tile below another tile is in shadow, and so is a tile below something standing on it
+#[must_use]
+pub fn is_tile_in_shadow(level: &Level, casters: &[Caster], point: Vec2, sun_angle: f32) -> bool {
+    let column = (point.x / TILE_SIZE).floor() as i32;
+    let world_row = (point.y / TILE_SIZE).floor() as i32;
+    let above = level.tile(column, level.height() as i32 - 2 - world_row);
+    if above != Tile::Empty {
+        return true;
+    }
+    let on_top = Vec2::new(point.x, (world_row + 1) as f32 * TILE_SIZE + 0.25);
+    // Something standing on the tile covers it
+    let covered = casters
+        .iter()
+        .any(|&(center, half_size)| (on_top - center).abs().cmplt(half_size).all());
+    covered || is_in_shadow(level, casters, on_top, sun_angle)
 }
 
 /// A color, as it is in shadow: less bright, at the minimum brightness
@@ -109,13 +141,18 @@ pub fn light_and_shadow_cells(
             let cell = Vec2::new(column as f32 + 0.5, row as f32 + 0.5) * SHADOW_CELL;
             let tile_column = (cell.x / TILE_SIZE).floor() as i32;
             let world_row = (cell.y / TILE_SIZE).floor() as i32;
-            let tile = level.tile(tile_column, level.height() as i32 - 1 - world_row);
+            let row = level.height() as i32 - 1 - world_row;
+            let tile = level.tile(tile_column, row);
             // Sprites can be in a tile, such as a plant enemy in its hole, so shadows are
             // also in tiles. The sunlight is only in the sky
-            if is_in_shadow(level, casters, cell, sun_angle) {
+            if tile == Tile::Empty {
+                if is_in_shadow(level, casters, cell, sun_angle) {
+                    shadow.push(cell);
+                } else {
+                    light.push(cell);
+                }
+            } else if is_tile_in_shadow(level, casters, cell, sun_angle) {
                 shadow.push(cell);
-            } else if tile == Tile::Empty {
-                light.push(cell);
             }
         }
     }
@@ -476,6 +513,32 @@ mod tests {
             let expected: Vec<i32> = (first..first + shadow.len() as i32).collect();
             assert_eq!(shadow, expected, "{sun}");
         }
+    }
+
+    /// Tests R27.12: A sprite is lit on its side toward the sun, and is in its own shadow on its
+    /// side away from the sun, in the Ardean View and in the 2D view
+    #[test]
+    fn a_sprite_is_in_its_own_shadow_away_from_the_sun() {
+        let level = Level::new(40, 40);
+        let plant: Caster = (Vec2::new(20.5, 20.0) * TILE_SIZE, Vec2::new(8.0, 16.0));
+        let left = plant.0 + Vec2::new(-4.0, 0.0);
+        let right = plant.0 + Vec2::new(4.0, 0.0);
+        // In the morning, the sun is in the east: the left side is in shadow
+        let morning = sun_angle(1, false);
+        assert!(is_in_shadow(&level, &[plant], left, morning));
+        assert!(!is_in_shadow(&level, &[plant], right, morning));
+        // In the evening, the sun is in the west: the right side is in shadow
+        let evening = sun_angle(9, false);
+        assert!(!is_in_shadow(&level, &[plant], left, evening));
+        assert!(is_in_shadow(&level, &[plant], right, evening));
+        // In the 2D view
+        let shadow = shadow_cells(&level, &[plant], plant.0, morning);
+        assert!(shadow.iter().any(|cell| cell.distance(left) < SHADOW_CELL));
+        assert!(
+            !shadow
+                .iter()
+                .any(|cell| cell.distance(right) < SHADOW_CELL / 2.0)
+        );
     }
 
     /// Tests R27.8: With the light effects, a frame still takes less than the maximum time of a
