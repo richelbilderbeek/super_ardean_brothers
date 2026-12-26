@@ -183,3 +183,4 @@ colour
 colours
 Colours
 greys
+pentatonic
