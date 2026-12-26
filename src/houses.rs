@@ -371,20 +371,21 @@ fn enter_house(
             );
             continue;
         }
-        let Some(house) = houses
+        // The house below this door, if any
+        for house in houses
             .iter()
-            .find(|house| (house.column, house.row) == (door, row as usize))
-        else {
-            continue;
-        };
-        body.velocity = Vec2::ZERO;
-        commands.insert_resource(InHouse {
-            path: house.way_in(&level.0, body.position),
-            next: 1,
-            stay: Timer::from_seconds(HOUSE_SECONDS, TimerMode::Once),
-            leaving: false,
-            door,
-        });
+            .filter(|house| (house.column, house.row) == (door, row as usize))
+            .take(1)
+        {
+            body.velocity = Vec2::ZERO;
+            commands.insert_resource(InHouse {
+                path: house.way_in(&level.0, body.position),
+                next: 1,
+                stay: Timer::from_seconds(HOUSE_SECONDS, TimerMode::Once),
+                leaving: false,
+                door,
+            });
+        }
     }
 }
 
